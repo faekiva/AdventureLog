@@ -5,7 +5,6 @@ from django.db import transaction
 from django.db.models import Count, Exists, F, Max, OuterRef, Prefetch, Q
 from django.db.models.functions import Lower
 from django.http import HttpResponse
-from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -33,6 +32,7 @@ from adventures.serializers.location import (
     SunTimesSerializer,
 )
 from adventures.serializers.quick_add import LocationQuickAddResultSerializer, QuickAddSerializer
+from adventures.utils.get_is_visited import visited_visit_q
 from adventures.services.exports.share_image import (
     build_share_image,
     get_location_for_share,
@@ -160,10 +160,9 @@ class LocationViewSet(ConditionalWritesMixin, ClientIdsMixin, PaginatedResponseM
         Places in collections shared with you are listed with the collection.
         """
         params = validated(LocationListQuerySerializer, request.query_params)
-        now = timezone.now()
         queryset = (
             Location.objects.filter(user=request.user)
-            .annotate(annotated_is_visited=Exists(Visit.objects.filter(location_id=OuterRef('pk'), start_date__lte=now)))
+            .annotate(annotated_is_visited=Exists(Visit.objects.filter(visited_visit_q(), location_id=OuterRef('pk'))))
             .select_related('category', 'user')
             .prefetch_related(Prefetch('images', queryset=ContentImage.objects.select_related('user')), 'collections')
         )

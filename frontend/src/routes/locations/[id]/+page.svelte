@@ -594,7 +594,14 @@
 										<div class="rounded-xl border border-base-300 bg-base-100 p-4">
 											<div class="flex gap-2">
 												<div class="min-w-0 flex-1">
-													{#if isVisitAllDay(visit.start_date, visit.end_date)}
+													{#if !visit.start_date}
+														<div class="flex flex-wrap items-center gap-2">
+															<span class="badge badge-primary gap-1">
+																<CalendarCheck class="h-3.5 w-3.5" />
+																{$t('adventures.date_unknown')}
+															</span>
+														</div>
+													{:else if isVisitAllDay(visit.start_date, visit.end_date)}
 														<div class="flex flex-wrap items-center gap-2">
 															<span class="badge badge-primary gap-1">
 																<CalendarCheck class="h-3.5 w-3.5" />

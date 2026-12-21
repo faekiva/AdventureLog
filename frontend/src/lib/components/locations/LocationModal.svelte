@@ -69,6 +69,7 @@
 
 	let immichDefaultDate = $derived.by(() => {
 		const latest = (location.visits ?? [])
+			.filter((visit) => visit.end_date || visit.start_date)
 			.map((visit) => new Date(visit.end_date || visit.start_date))
 			.filter((date) => !Number.isNaN(date.getTime()))
 			.sort((a, b) => +b - +a)[0];

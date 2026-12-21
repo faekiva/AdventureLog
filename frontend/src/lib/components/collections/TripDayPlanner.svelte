@@ -437,7 +437,8 @@
 				...location,
 				visits: [...byId.values()],
 				is_visited:
-					location.is_visited || added.some((visit) => visit.start_date.slice(0, 10) <= today)
+					location.is_visited ||
+					added.some((visit) => !visit.start_date || visit.start_date.slice(0, 10) <= today)
 			};
 		});
 	}

@@ -39,6 +39,7 @@
 	import DateInput from '../shared/DateInput.svelte';
 	import { addToast } from '#lib/toasts.js';
 	import CalendarTodayIcon from '~icons/mdi/calendar-today';
+	import CalendarQuestionIcon from '~icons/mdi/calendar-question';
 
 	interface Props {
 		// Props
@@ -104,6 +105,9 @@
 	let todayCovered = $derived(
 		Boolean(visits?.some((visit) => visitCoversDate(visit, getTodayDate())))
 	);
+
+	// A visit with no start date is "visited, date unknown"; one per place is enough.
+	let hasUndatedVisit = $derived(Boolean(visits?.some((visit) => !visit.start_date)));
 
 	let isSavingVisit = $state(false);
 
@@ -350,6 +354,19 @@
 		await addVisit(false);
 	}
 
+	async function addUnknownDateVisit() {
+		if (hasUndatedVisit || isSavingVisit || visitIdEditing) return;
+
+		allDay = true;
+		localStartDate = '';
+		localEndDate = '';
+		utcStartDate = null;
+		utcEndDate = null;
+		note = '';
+
+		await addVisit(false);
+	}
+
 	/** A saved activity replaces its older version on the visit, or is added to it. */
 	function saveActivity(saved: Activity) {
 		const visitId = activityComposer?.visitId;
@@ -395,6 +412,22 @@
 	function editVisit(visit: Visit) {
 		isEditing = true;
 		visitIdEditing = visit.id;
+
+		if (!visit.start_date) {
+			// An undated visit opens in the editor with empty dates.
+			allDay = true;
+			localStartDate = '';
+			localEndDate = '';
+			note = visit.notes;
+			constrainDates = Boolean(collection?.start_date && collection?.end_date);
+			utcStartDate = null;
+			utcEndDate = null;
+			setTimeout(() => {
+				isEditing = false;
+			}, 0);
+			return;
+		}
+
 		const isAllDayEvent = isVisitAllDay(visit.start_date, visit.end_date);
 		allDay = isAllDayEvent;
 
@@ -674,22 +707,40 @@
 									{$t('adventures.add_visit')}
 								</h2>
 							</div>
-							<button
-								type="button"
-								class="btn btn-primary btn-sm gap-2"
-								disabled={todayCovered || isSavingVisit}
-								title={todayCovered
-									? $t('adventures.visited_today')
-									: $t('adventures.add_today_visit')}
-								onclick={() => addTodayVisit()}
-							>
-								{#if isSavingVisit && localStartDate === getTodayDate()}
-									<span class="loading loading-spinner loading-xs"></span>
-								{:else}
-									<CalendarTodayIcon class="w-4 h-4" />
-								{/if}
-								{$t('adventures.add_today_visit')}
-							</button>
+							<div class="flex flex-wrap items-center gap-2">
+								<button
+									type="button"
+									class="btn btn-primary btn-sm gap-2"
+									disabled={todayCovered || isSavingVisit}
+									title={todayCovered
+										? $t('adventures.visited_today')
+										: $t('adventures.add_today_visit')}
+									onclick={() => addTodayVisit()}
+								>
+									{#if isSavingVisit && localStartDate === getTodayDate()}
+										<span class="loading loading-spinner loading-xs"></span>
+									{:else}
+										<CalendarTodayIcon class="w-4 h-4" />
+									{/if}
+									{$t('adventures.add_today_visit')}
+								</button>
+								<button
+									type="button"
+									class="btn btn-outline btn-sm gap-2"
+									disabled={hasUndatedVisit || isSavingVisit}
+									title={hasUndatedVisit
+										? $t('adventures.visited_date_unknown')
+										: $t('adventures.add_visit_date_unknown')}
+									onclick={() => addUnknownDateVisit()}
+								>
+									{#if isSavingVisit && !localStartDate}
+										<span class="loading loading-spinner loading-xs"></span>
+									{:else}
+										<CalendarQuestionIcon class="w-4 h-4" />
+									{/if}
+									{$t('adventures.add_visit_date_unknown')}
+								</button>
+							</div>
 						</div>
 
 						{@render visitEditor()}
@@ -745,7 +796,12 @@
 										<div class="flex items-start justify-between gap-3">
 											<div class="flex-1 min-w-0">
 												<div class="flex flex-wrap items-center gap-2 mb-1">
-													{#if isVisitAllDay(visit.start_date, visit.end_date)}
+													{#if !visit.start_date}
+														<span class="badge badge-outline badge-sm gap-1">
+															<CalendarQuestionIcon class="w-3 h-3" />
+															{$t('adventures.date_unknown')}
+														</span>
+													{:else if isVisitAllDay(visit.start_date, visit.end_date)}
 														<span class="badge badge-outline badge-sm"
 															>{$t('adventures.all_day')}</span
 														>
@@ -760,7 +816,9 @@
 													{/if}
 												</div>
 												<div class="text-base font-semibold truncate">
-													{#if isVisitAllDay(visit.start_date, visit.end_date)}
+													{#if !visit.start_date}
+														{$t('adventures.date_unknown')}
+													{:else if isVisitAllDay(visit.start_date, visit.end_date)}
 														{formatAllDayDate(visit.start_date, dateFormat)}
 														– {formatAllDayDate(visit.end_date, dateFormat)}
 													{:else if visit.timezone}

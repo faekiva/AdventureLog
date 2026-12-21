@@ -1,10 +1,8 @@
-from datetime import datetime, time, timedelta, timezone as dt_timezone
-
 from django.contrib.auth import get_user_model
 from django.db.models import Sum, Avg, Max, Count
-from django.utils import timezone
 
 from adventures.models import Location, Collection, Activity, Visit
+from adventures.utils.get_is_visited import visited_visit_q
 from adventures.utils.sports_types import SPORT_CATEGORIES
 from worldtravel.models import City, Region, Country, VisitedCity
 from worldtravel.visited import visited_totals
@@ -17,13 +15,12 @@ class UserStatsService:
 
     def get_visited_locations_count(self, user):
         """
-        Places with a visit that has started, by the UTC date (the rule in
-        ``is_location_visited``), counted in the database.
+        Places with a visit that counts as visited (the rule in ``is_location_visited``),
+        counted in the database in one query.
         """
-        tomorrow = timezone.now().date() + timedelta(days=1)
-        cutoff = datetime.combine(tomorrow, time.min, tzinfo=dt_timezone.utc)
         return (
-            Visit.objects.filter(location__user=user, start_date__lt=cutoff)
+            Visit.objects.filter(location__user=user)
+            .filter(visited_visit_q())
             .values('location_id')
             .distinct()
             .count()

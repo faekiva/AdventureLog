@@ -51,7 +51,8 @@ class VisitedLocationCountTests(TestCase):
         )
 
         self.assertEqual(UserStatsService().get_visited_locations_count(self.user), expected)
-        self.assertEqual(expected, 5)
+        # The undated visit and the end-date-only visit in the past count too (visited, date unknown).
+        self.assertEqual(expected, 7)
 
     def test_counting_visited_places_is_one_query(self):
         for index in range(5):

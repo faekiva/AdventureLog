@@ -1,11 +1,12 @@
 from datetime import date, timedelta
 
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 
-from adventures.models import Collection, CollectionInvite, Location
+from adventures.models import Collection, CollectionInvite, Location, Visit
 from adventures.serializers import LocationSerializer, UltraSlimCollectionSerializer
 from adventures.services.calendar_events import get_calendar_events_for_user
 from adventures.services.user_stats import UserStatsService
+from adventures.utils.get_is_visited import visited_visit_q
 from adventures.utils.query_optimization import optimize_locations
 
 MAX_RECENT_LOCATIONS = 3
@@ -43,7 +44,9 @@ def build_dashboard_data(user, request_user, *, events_days=30, request=None):
     end_date = today + timedelta(days=events_days)
 
     recent_locations_qs = optimize_locations(
-        Location.objects.filter(user=user).filter(visits__start_date__lte=today).distinct()
+        Location.objects.filter(user=user)
+        .filter(Exists(Visit.objects.filter(visited_visit_q(), location_id=OuterRef('pk'))))
+        .distinct()
     ).order_by('-updated_at')[:MAX_RECENT_LOCATIONS]
     recent_locations = LocationSerializer(
         recent_locations_qs,

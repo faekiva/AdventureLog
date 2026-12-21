@@ -474,7 +474,7 @@
 											– {formatDate(visit.end_date)}
 										{/if}
 									{:else}
-										{$t('adventures.visit')}
+										{$t('adventures.date_unknown')}
 									{/if}
 								</li>
 							{/each}

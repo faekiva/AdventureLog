@@ -3,7 +3,6 @@
 from django.contrib.auth import get_user_model
 from django.db.models import Exists, OuterRef, Prefetch
 from django.http import Http404
-from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
@@ -15,6 +14,7 @@ from adventures.models import Collection, ContentImage, Location, Visit
 from adventures.serializers import LocationListSerializer, LocationSerializer, UltraSlimCollectionSerializer
 from adventures.views.mixins import PaginatedResponseMixin
 from adventures.services.user_stats import UserStatsService
+from adventures.utils.get_is_visited import visited_visit_q
 from core.pagination import StandardResultsSetPagination
 from core.visibility import can_see_profile, visible_profiles_q
 from users.serializers import PublicProfileSerializer, UserStatsSerializer
@@ -136,10 +136,9 @@ class PublicUserLocationsView(APIView, PaginatedResponseMixin):
         Their public locations a page at a time, in the light form the location lists use.
         """
         user = _visible_user(request, username)
-        now = timezone.now()
         queryset = (
             _shown_locations(user)
-            .annotate(annotated_is_visited=Exists(Visit.objects.filter(location_id=OuterRef('pk'), start_date__lte=now)))
+            .annotate(annotated_is_visited=Exists(Visit.objects.filter(visited_visit_q(), location_id=OuterRef('pk'))))
             .select_related('category', 'user')
             .prefetch_related(Prefetch('images', queryset=ContentImage.objects.select_related('user')), 'collections')
         )
@@ -179,11 +178,10 @@ class PublicUserPinsView(APIView):
         Every public location that has coordinates, with just what a map needs.
         """
         user = _visible_user(request, username)
-        now = timezone.now()
         rows = (
             _shown_locations(user)
             .exclude(coordinates__isnull=True)
-            .annotate(is_visited=Exists(Visit.objects.filter(location_id=OuterRef('pk'), start_date__lte=now)))
+            .annotate(is_visited=Exists(Visit.objects.filter(visited_visit_q(), location_id=OuterRef('pk'))))
             .values('id', 'name', 'coordinates', 'category__icon', 'category__display_name', 'is_visited')
         )
         return Response([
