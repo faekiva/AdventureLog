@@ -21,7 +21,7 @@ class AdminRegistrationTests(SimpleTestCase):
             {
                 'Activity', 'Category', 'Checklist', 'ChecklistItem', 'Collection', 'CollectionInvite',
                 'CollectionItineraryDay', 'CollectionItineraryItem', 'ContentAttachment', 'ContentImage',
-                'Location', 'Lodging', 'Note', 'Trail', 'Transportation', 'Visit',
+                'LocalPlace', 'Location', 'Lodging', 'Note', 'Trail', 'Transportation', 'Visit',
             },
         )
 

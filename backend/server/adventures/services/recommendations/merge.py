@@ -56,7 +56,7 @@ def merge_results(google_results: List[Dict[str, Any]], osm_results: List[Dict[s
     """Google results win; matching OSM places only fill gaps in them."""
     merged = [dict(g, sources=['google']) for g in google_results]
     for osm in osm_results:
-        osm = dict(osm, sources=['osm'])
+        osm = dict(osm, sources=[osm.get('source') or 'osm'])
         for i, g in enumerate(merged):
             if is_same_place(g, osm):
                 merged[i] = _fill(g, osm)

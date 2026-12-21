@@ -438,6 +438,10 @@ EXTERNAL_API_CACHE_TIMEOUT = int(getenv('EXTERNAL_API_CACHE_TIMEOUT', str(60 * 6
 # cached: its terms allow caching only place IDs and coordinates.
 OSM_CACHE_TIMEOUT = int(getenv('OSM_CACHE_TIMEOUT', str(60 * 60 * 24)))
 
+# Local places dataset (the LocalPlace table, loaded out of band). When true, Nearby
+# recommendations and Places search read it instead of contacting Overpass/Nominatim/Google.
+LOCAL_PLACES_ENABLED = getenv('LOCAL_PLACES_ENABLED', 'false').lower() == 'true'
+
 # Map tiles drawn into exported PDFs (trip books and field guides). The server fetches them while it
 # makes the file; if they cannot be fetched the maps are drawn without a basemap. Set
 # PDF_MAP_TILES=false to never contact the tile server. The URL takes {z}, {x} and {y}; an "@2x"

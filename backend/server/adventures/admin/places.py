@@ -1,7 +1,7 @@
 """Admin for places and the visits, trails and activities recorded at them."""
 
 from django.contrib import admin, messages
-from adventures.models import Activity, Category, Location, Trail, Visit
+from adventures.models import Activity, Category, LocalPlace, Location, Trail, Visit
 from core.geo import has_coordinates
 from core.admin import (
     TIMESTAMP_READONLY,
@@ -180,6 +180,16 @@ class VisitAdmin(TimestampedAdminMixin, admin.ModelAdmin):
     @admin.display(description='Activities')
     def activity_count(self, obj):
         return obj.activities.count()
+
+
+@admin.register(LocalPlace)
+class LocalPlaceAdmin(admin.ModelAdmin):
+    """The out-of-band places dataset (services/places/local_source.py); read-mostly, so search first."""
+    list_display = ('name', 'category', 'layer', 'source', 'unverified', 'last_checked')
+    list_filter = ('layer', 'source', 'unverified')
+    search_fields = ('name', 'address', 'place_id')
+    ordering = ('name',)
+    readonly_fields = ('place_id',)
 
 
 @admin.register(Category)

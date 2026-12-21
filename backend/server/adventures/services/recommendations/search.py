@@ -7,6 +7,7 @@ from django.conf import settings
 
 from adventures.providers.recommendations import google as google_reco_provider
 from adventures.providers.recommendations import osm as osm_reco_provider
+from adventures.services.places import local_source
 from core.errors import ServiceError
 
 from .categories import Category, get_category, resolve_category_key
@@ -72,18 +73,25 @@ def get_recommendations(
     wants_osm = sources != 'google' and (osm_only or google_failed or len(google_results) < GOOGLE_SPARSE_THRESHOLD)
     osm_failed = False
     if wants_osm:
+        local_enabled = local_source.enabled()
         if radius > MAX_OVERPASS_RADIUS_M:
             warnings.append('OpenStreetMap results are limited to a 10 km radius.')
-        query = build_overpass_query(spec, origin[0], origin[1], radius)
-        # As a top-up, never let a slow public mirror hold up results Google already gave (5 s total budget).
-        osm_payload = osm_reco_provider.execute_overpass_query(
-            query, timeout=15 if osm_only else 5, max_mirrors=3 if osm_only else 2
-        )
-        if osm_payload.error:
-            osm_failed = True
-            warnings.append(f'OpenStreetMap: {osm_payload.error}')
+        if local_enabled:
+            # The server's own places table replaces Overpass: no public mirrors, no timeout.
+            osm_results = local_source.nearby(lat, lon, min(radius, MAX_OVERPASS_RADIUS_M), category_key, limit=limit)
+            if not osm_results:
+                warnings.append('Local places: nothing nearby in this category.')
         else:
-            osm_results = parse_overpass(osm_payload.data or {}, origin, category_key)
+            query = build_overpass_query(spec, origin[0], origin[1], radius)
+            # As a top-up, never let a slow public mirror hold up results Google already gave (5 s total budget).
+            osm_payload = osm_reco_provider.execute_overpass_query(
+                query, timeout=15 if osm_only else 5, max_mirrors=3 if osm_only else 2
+            )
+            if osm_payload.error:
+                osm_failed = True
+                warnings.append(f'OpenStreetMap: {osm_payload.error}')
+            else:
+                osm_results = parse_overpass(osm_payload.data or {}, origin, category_key)
 
     if not google_results and not osm_results and (google_failed or osm_failed) and (
         (osm_only and osm_failed) or (google_failed and (osm_failed or not wants_osm))

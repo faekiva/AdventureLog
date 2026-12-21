@@ -8,6 +8,7 @@ from .base import User, default_user
 from .choices import ADVENTURE_TYPES, LODGING_TYPES, TRANSPORTATION_TYPES
 from .media import ContentAttachment, ContentImage, PathAndRename, validate_file_extension
 from .location import Category, Location, Visit
+from .local_place import LocalPlace
 from .collection import (
     Collection,
     CollectionGuestLink,
@@ -26,7 +27,7 @@ __all__ = [
     'ADVENTURE_TYPES', 'Activity', 'Category', 'Checklist', 'ChecklistItem', 'Collection',
     'CollectionActivity', 'CollectionComment', 'CollectionGuestLink', 'CollectionInvite',
     'CollectionItineraryDay', 'CollectionItineraryItem', 'CollectionMember', 'CommentInboxState',
-    'ContentAttachment', 'ContentImage', 'LODGING_TYPES', 'Location', 'Lodging', 'Note',
+    'ContentAttachment', 'ContentImage', 'LODGING_TYPES', 'LocalPlace', 'Location', 'Lodging', 'Note',
     'PathAndRename', 'TRANSPORTATION_TYPES', 'Trail', 'Transportation', 'User', 'Visit',
     'default_story_groups', 'default_user', 'generate_guest_token', 'generate_share_secret',
     'validate_file_extension',

@@ -7,6 +7,7 @@ from django.conf import settings
 
 from adventures.providers.places.google import search_places as google_search
 from adventures.providers.places.osm import search_places as osm_search
+from adventures.services.places import local_source
 from adventures.services.places.photos import proxy_photo_url
 
 
@@ -305,6 +306,19 @@ def search_places(
     osm_results: Optional[List[Dict[str, Any]]] = None
     google_error: Optional[str] = None
     osm_error: Optional[str] = None
+
+    local_results: Optional[List[Dict[str, Any]]] = None
+    if local_source.enabled():
+        providers_attempted.append("local")
+        local_results = local_source.search_places(normalized_query, limit=max_results)
+        # Any local match answers on its own: the dataset is the authority for places it covers,
+        # and it keeps Places search working without Nominatim/Google.
+        if local_results:
+            return ProviderSearchResult(
+                provider_used="local",
+                providers_attempted=providers_attempted,
+                results=local_results,
+            )
 
     api_key = getattr(settings, "GOOGLE_MAPS_API_KEY", None)
     if api_key:
