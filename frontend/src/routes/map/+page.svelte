@@ -71,6 +71,11 @@
 		type ImagePinProperties
 	} from '#lib/map/imagePins.js';
 	import MapFloatingControls from '#lib/components/map/MapFloatingControls.svelte';
+	import BusinessPlacesLayer, {
+		type BusinessPlace
+	} from '#lib/components/map/BusinessPlacesLayer.svelte';
+	import StoreIcon from '~icons/mdi/storefront-outline';
+	import TreeIcon from '~icons/mdi/tree-outline';
 	import CategoryFilterDropdown from '#lib/components/CategoryFilterDropdown.svelte';
 	import Compass from '~icons/mdi/compass';
 	import Tag from '~icons/mdi/tag';
@@ -213,6 +218,10 @@
 	let modalLocationPrefill: Location | null = $state(null);
 	let modalLodgingPrefill: Lodging | null = $state(null);
 	let modalSkipQuickStart = $state(false);
+	let showBusinesses = $state(false);
+	let showPois = $state(false);
+	let selectedBusiness = $state<BusinessPlace | null>(null);
+	let businessSaving = $state(false);
 
 	const PIN_SOURCE_ID = 'map-pins';
 	const pinClusterOptions: ClusterOptions = { radius: 300, maxZoom: 8, minPoints: 2 };
@@ -737,6 +746,11 @@
 
 	function addMarker(e: CustomEvent<{ lngLat: { lng: number; lat: number } }>) {
 		if (selected?.kind === 'place' || selected?.kind === 'recommendation') return;
+		if (selectedBusiness) {
+			selectedBusiness = null;
+			newMarker = null;
+			return;
+		}
 		newMarker = { lngLat: e.detail.lngLat };
 		newLongitude = e.detail.lngLat.lng;
 		newLatitude = e.detail.lngLat.lat;
@@ -852,6 +866,76 @@
 		} finally {
 			isQuickAdding = false;
 		}
+	}
+
+	function handleBusinessSelect(place: BusinessPlace) {
+		selectedBusiness = place;
+		newMarker = null;
+	}
+
+	function businessDescription(place: BusinessPlace): string | null {
+		const lines = [
+			place.hours ? `Hours: ${place.hours}` : '',
+			place.cuisine ? `Cuisine: ${place.cuisine}` : '',
+			place.wheelchair ? `Wheelchair access: ${place.wheelchair}` : ''
+		].filter(Boolean);
+		return lines.length ? lines.join('\n\n') : null;
+	}
+
+	async function saveBusiness() {
+		const place = selectedBusiness;
+		if (!place || businessSaving) return;
+		businessSaving = true;
+		try {
+			// place.id is a dataset id (fsq:... / osm:...), not a Google place id: leave place_id out.
+			const resolved = await resolveQuickAddPayload({
+				name: place.name,
+				latitude: place.lat,
+				longitude: place.lng,
+				location: place.address,
+				website: place.website || null,
+				phone_number: place.phone || null,
+				description: businessDescription(place),
+				types: [place.category, place.cuisine].filter((v): v is string => Boolean(v))
+			});
+			const created = await quickAddLocation(resolved);
+			addToast('success', $t('map.quick_add'));
+			const newPin: Pin = {
+				id: created.id,
+				name: created.name,
+				latitude: created.latitude?.toString() || '',
+				longitude: created.longitude?.toString() || '',
+				is_visited: created.is_visited,
+				category: created.category
+			};
+			pins = [newPin, ...pins];
+			locationCache.set(created.id, created);
+			selectedBusiness = null;
+			await loadPreviewForPin(created.id);
+		} catch (err) {
+			addToast('error', err instanceof Error ? err.message : $t('map.search_error'));
+		} finally {
+			businessSaving = false;
+		}
+	}
+
+	function openBusinessDetails() {
+		const place = selectedBusiness;
+		if (!place) return;
+		modalLocationPrefill = {
+			...createEmptyLocation(),
+			name: place.name,
+			latitude: place.lat,
+			longitude: place.lng,
+			location: place.address || null,
+			link: place.website || null,
+			description: businessDescription(place),
+			tags: [place.category, place.cuisine].filter((v): v is string => Boolean(v)),
+			user: data.user ?? null
+		} as Location;
+		selectedBusiness = null;
+		modalSkipQuickStart = true;
+		createModalOpen = true;
 	}
 
 	function createNewAdventure(event: CustomEvent) {
@@ -1244,6 +1328,19 @@
 							on:select={handleSelectRecommendation}
 						/>
 
+						<BusinessPlacesLayer
+							map={mapInstance}
+							variant="business"
+							visible={showBusinesses}
+							onselect={handleBusinessSelect}
+						/>
+						<BusinessPlacesLayer
+							map={mapInstance}
+							variant="poi"
+							visible={showPois}
+							onselect={handleBusinessSelect}
+						/>
+
 						{#if showActivities}
 							{#each activities as activity}
 								{#if activity.geojson}
@@ -1263,7 +1360,85 @@
 				</FullMap>
 			</div>
 
-			{#if newMarker}
+			{#if selectedBusiness}
+				<div
+					class="map-ui-center absolute bottom-6 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.5rem)] max-w-sm pointer-events-auto"
+				>
+					<div
+						class="bg-base-100/95 backdrop-blur-lg rounded-2xl shadow-xl border border-base-300 p-3 flex flex-col gap-2"
+						role="dialog"
+						aria-label="Business"
+					>
+						<div class="flex items-start gap-2">
+							<div class="p-2 bg-primary/10 rounded-lg shrink-0">
+								{#if selectedBusiness.kind === 'poi'}
+									<TreeIcon class="w-5 h-5 text-primary" />
+								{:else}
+									<StoreIcon class="w-5 h-5 text-primary" />
+								{/if}
+							</div>
+							<div class="min-w-0 flex-1">
+								<p class="text-sm font-semibold leading-tight truncate">{selectedBusiness.name}</p>
+								<p class="text-xs text-base-content/60 truncate">
+									{[selectedBusiness.category, selectedBusiness.address]
+										.filter(Boolean)
+										.join(' · ')}
+								</p>
+								{#if selectedBusiness.hours}
+									<p class="text-xs text-base-content/75">🕒 {selectedBusiness.hours}</p>
+								{/if}
+								{#if selectedBusiness.cuisine}
+									<p class="text-xs text-base-content/75">🍽 {selectedBusiness.cuisine}</p>
+								{/if}
+								{#if selectedBusiness.wheelchair}
+									<p class="text-xs text-base-content/75">♿ {selectedBusiness.wheelchair}</p>
+								{/if}
+								{#if selectedBusiness.phone}
+									<p class="text-xs text-base-content/75">{selectedBusiness.phone}</p>
+								{/if}
+								{#if selectedBusiness.website}
+									<a
+										class="text-xs link link-primary truncate block"
+										href={selectedBusiness.website}
+										target="_blank"
+										rel="noopener noreferrer"
+										>{selectedBusiness.website}</a
+									>
+								{/if}
+								{#if selectedBusiness.unverified}
+									<p class="text-[11px] text-warning">
+										OSM only, last checked over 2 years ago — unverified
+									</p>
+								{/if}
+							</div>
+							<button
+								type="button"
+								class="btn btn-ghost btn-sm btn-square shrink-0"
+								onclick={() => (selectedBusiness = null)}
+								aria-label="Close"
+							>
+								<Clear class="w-4 h-4" />
+							</button>
+						</div>
+						<div class="flex items-center gap-2">
+							<button
+								type="button"
+								class="btn btn-primary btn-sm flex-1 gap-1"
+								disabled={businessSaving}
+								onclick={saveBusiness}
+							>
+								{#if businessSaving}<span class="loading loading-spinner loading-xs"></span>{/if}
+								Save location
+							</button>
+							<button type="button" class="btn btn-ghost btn-sm gap-1" onclick={openBusinessDetails}>
+								Add details
+							</button>
+						</div>
+					</div>
+				</div>
+			{/if}
+
+			{#if newMarker && !selectedBusiness}
 				<div
 					class="map-ui-center absolute bottom-6 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.5rem)] max-w-sm pointer-events-auto"
 				>
@@ -1365,6 +1540,30 @@
 				<div
 					class="flex items-center gap-2 justify-end w-full lg:w-auto lg:ml-auto pointer-events-none shrink-0"
 				>
+					<button
+						type="button"
+						class="btn btn-sm gap-1 pointer-events-auto shadow-md border-base-300 {showBusinesses
+							? 'btn-primary'
+							: 'bg-base-100/90'}"
+						onclick={() => (showBusinesses = !showBusinesses)}
+						aria-pressed={showBusinesses}
+						title="Merged Chicago places (Foursquare + Overture + OSM)"
+					>
+						<StoreIcon class="w-4 h-4" />
+						Businesses
+					</button>
+					<button
+						type="button"
+						class="btn btn-sm gap-1 pointer-events-auto shadow-md border-base-300 {showPois
+							? 'btn-primary'
+							: 'bg-base-100/90'}"
+						onclick={() => (showPois = !showPois)}
+						aria-pressed={showPois}
+						title="OpenStreetMap non-business POIs (parks, playgrounds, viewpoints, museums…)"
+					>
+						<TreeIcon class="w-4 h-4" />
+						POIs
+					</button>
 					<div class="pointer-events-auto shrink-0">
 						<MapFloatingControls
 							embedded
