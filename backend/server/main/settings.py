@@ -255,7 +255,14 @@ hostname = urlparse(FRONTEND_URL).hostname
 is_ip_address = hostname.replace('.', '').isdigit()
 is_single_label = '.' not in hostname  # single-label hostnames (e.g., "localhost")
 
-if is_ip_address or is_single_label:
+if _env_explicit('COOKIE_DOMAIN'):
+    # Explicit override: an empty value keeps the cookies host-only. Needed for hosts under a
+    # private suffix (e.g. *.tail1234.ts.net) where get_sld() returns the suffix itself and a
+    # Domain=<suffix> cookie is rejected by browsers.
+    cookie_domain = getenv('COOKIE_DOMAIN', '').strip()
+    SESSION_COOKIE_DOMAIN = f".{cookie_domain}" if cookie_domain else None
+    CSRF_COOKIE_DOMAIN = SESSION_COOKIE_DOMAIN
+elif is_ip_address or is_single_label:
     SESSION_COOKIE_DOMAIN = None
     CSRF_COOKIE_DOMAIN = None
 else:
