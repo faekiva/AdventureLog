@@ -59,15 +59,16 @@ def build_quick_add_description(base_description, detailed_description):
 
 
 def resolve_quick_add_location_label(payload, reverse_data, details):
-    """Prefer server reverse-geocoded display_name over raw provider address strings."""
+    """Keep the address the caller already has (e.g. a dataset street address); only fall back
+    to the provider address and then the reverse-geocoded display_name."""
     reverse_data = reverse_data if isinstance(reverse_data, dict) else {}
     details = details if isinstance(details, dict) else {}
     payload = payload if isinstance(payload, dict) else {}
 
     return (
-        str(reverse_data.get('display_name') or '').strip()
-        or str(payload.get('location') or '').strip()
+        str(payload.get('location') or '').strip()
         or str(details.get('formatted_address') or '').strip()
+        or str(reverse_data.get('display_name') or '').strip()
         or None
     )
 

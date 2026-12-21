@@ -153,9 +153,11 @@ export async function fetchFormattedLocation(
 
 export function resolveQuickAddLocationLabel(
 	formatted: FormattedLocationData | null,
-	fallbackLocation = ''
+	explicitLocation = ''
 ): string {
-	return (formatted?.display_name || '').trim() || fallbackLocation.trim() || '';
+	// Keep the address the result already carries (e.g. a dataset street address); the
+	// reverse-geocoded display_name is only a fallback ("Chicago, Illinois, US").
+	return explicitLocation.trim() || (formatted?.display_name || '').trim() || '';
 }
 
 export async function resolveQuickAddPayload(payload: QuickAddPayload): Promise<QuickAddPayload> {
