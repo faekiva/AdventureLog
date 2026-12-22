@@ -14,6 +14,15 @@ logger = logging.getLogger(__name__)
 QUEUE_HISTORY_HOURS = 24 * 7
 
 
+@app.periodic(cron='20 * * * *')
+@app.task(name='jobs.sync_dawarich', queueing_lock='jobs.sync_dawarich')
+def sync_dawarich(timestamp):
+    """Hourly: scan connected Dawarich accounts for new closed stops."""
+    from integrations.services.dawarich import sync_connected_integrations
+
+    logger.info('Dawarich sync: %s', sync_connected_integrations())
+
+
 @app.periodic(cron='0 * * * *')
 @app.task(name='jobs.prune_jobs', queueing_lock='jobs.prune_jobs')
 def prune_background_jobs(timestamp):

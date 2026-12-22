@@ -6312,6 +6312,399 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: No valid credentials were sent (`not_authenticated`), or an
             API key was rejected (`authentication_failed`).
+  /api/integrations/dawarich/:
+    get:
+      operationId: integrations_dawarich_retrieve
+      summary: Get your Dawarich connection
+      tags:
+      - Integrations
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DawarichIntegration'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '404':
+          description: You have not connected Dawarich (`dawarich.not_connected`).
+    post:
+      operationId: integrations_dawarich_create
+      description: |-
+        Paste your existing Dawarich API key: Dawarich has one key per user and generating a
+        new one stops the phone's uploads. The address and key are checked before saving.
+      summary: Connect Dawarich
+      tags:
+      - Integrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DawarichIntegrationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DawarichIntegrationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DawarichIntegrationRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DawarichIntegration'
+          description: ''
+        '400':
+          description: The server could not be reached with these details (`dawarich.connection_failed`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+        '409':
+          description: Already connected. Use PATCH.
+    patch:
+      operationId: integrations_dawarich_partial_update
+      summary: Change your Dawarich connection; leave out `api_key` to keep the current
+        one.
+      tags:
+      - Integrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDawarichIntegrationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDawarichIntegrationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDawarichIntegrationRequest'
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DawarichIntegration'
+          description: ''
+        '400':
+          description: The server could not be reached with these details (`dawarich.connection_failed`).
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+        '404':
+          description: You have not connected Dawarich (`dawarich.not_connected`).
+    delete:
+      operationId: integrations_dawarich_destroy
+      summary: Disconnect Dawarich
+      tags:
+      - Integrations
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: Disconnected.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+        '404':
+          description: You have not connected Dawarich (`dawarich.not_connected`).
+  /api/integrations/dawarich/stops/:
+    get:
+      operationId: dawarich_stops
+      summary: List the pending review queue from the last sync.
+      tags:
+      - Integrations
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+          description: Pending stops, each with nearby candidates and the preselected
+            candidate key.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '404':
+          description: You have not connected Dawarich (`dawarich.not_connected`).
+        '502':
+          description: Dawarich failed (`dawarich.upstream_error`).
+  /api/integrations/dawarich/stops/{stop_id}/candidates/:
+    get:
+      operationId: dawarich_stop_candidates
+      summary: List candidate places for one stop; `radius` widens the list, `q` searches
+        by name.
+      parameters:
+      - in: path
+        name: stop_id
+        schema:
+          type: string
+        description: The detected stop id.
+        required: true
+      tags:
+      - Integrations
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+          description: Candidates near the stop, or search matches.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The resource does not exist, or you cannot see it (`not_found`).
+  /api/integrations/dawarich/stops/{stop_id}/confirm/:
+    post:
+      operationId: dawarich_stop_confirm
+      summary: Confirm, skip, ignore, or create a new place for one stop.
+      parameters:
+      - in: path
+        name: stop_id
+        schema:
+          type: string
+        description: The detected stop id.
+        required: true
+      tags:
+      - Integrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DawarichConfirmRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DawarichConfirmRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DawarichConfirmRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+          description: The confirmed stop, its place and visit.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+          description: The request was not valid. `fields` lists the problems for
+            each input.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The resource does not exist, or you cannot see it (`not_found`).
+  /api/integrations/dawarich/stops/confirm-all/:
+    post:
+      operationId: dawarich_confirm_all
+      summary: Confirm every pending stop that has a preselected candidate.
+      tags:
+      - Integrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DawarichIntegrationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DawarichIntegrationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DawarichIntegrationRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+          description: How many stops were confirmed.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+          description: The request was not valid. `fields` lists the problems for
+            each input.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+  /api/integrations/dawarich/sync/:
+    post:
+      operationId: dawarich_sync_now
+      summary: 'Sync with Dawarich now: read new points and queue any stops that have
+        closed.'
+      tags:
+      - Integrations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DawarichIntegrationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DawarichIntegrationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DawarichIntegrationRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+          description: What the sync read and queued.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+          description: The request was not valid. `fields` lists the problems for
+            each input.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+        '404':
+          description: You have not connected Dawarich (`dawarich.not_connected`).
+        '502':
+          description: Dawarich failed (`dawarich.upstream_error`).
   /api/integrations/endurain/:
     get:
       operationId: integrations_endurain_retrieve
@@ -13336,6 +13729,20 @@ components:
       required:
       - items
       - name
+    ChoiceEnum:
+      enum:
+      - location
+      - local
+      - new
+      - skip
+      - ignore
+      type: string
+      description: |-
+        * `location` - location
+        * `local` - local
+        * `new` - new
+        * `skip` - skip
+        * `ignore` - ignore
     City:
       type: object
       description: Expose a model `coordinates` PointField as read-only latitude/longitude.
@@ -14694,6 +15101,71 @@ components:
         * `mdy` - MM/DD/YYYY
         * `dmy` - DD/MM/YYYY
         * `ymd` - YYYY-MM-DD
+    DawarichConfirmRequest:
+      type: object
+      properties:
+        choice:
+          $ref: '#/components/schemas/ChoiceEnum'
+        location_id:
+          type: string
+          format: uuid
+          description: 'For `location`: the existing place.'
+        place_id:
+          type: string
+          minLength: 1
+          description: 'For `local`: the LocalPlace id.'
+        name:
+          type: string
+          minLength: 1
+          description: 'For `new`: the place name at the stop.'
+        radius_m:
+          type: number
+          format: double
+          maximum: 5000
+          minimum: 1
+          description: 'For `ignore`: how wide the ignored spot is.'
+        timezone:
+          type: string
+          minLength: 1
+          description: Defaults to America/Chicago.
+      required:
+      - choice
+    DawarichIntegration:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        server_url:
+          type: string
+          maxLength: 255
+        last_synced_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_sync_error:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - last_sync_error
+      - last_synced_at
+      - server_url
+    DawarichIntegrationRequest:
+      type: object
+      properties:
+        server_url:
+          type: string
+          minLength: 1
+          maxLength: 255
+        api_key:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - server_url
     DayInsertRequest:
       type: object
       properties:
@@ -15376,6 +15848,9 @@ components:
         unread_comment_count:
           type: integer
           description: Comments in your inbox you have not seen.
+        dawarich_review_count:
+          type: integer
+          description: Dawarich stops waiting for a place choice.
         subscription:
           allOf:
           - $ref: '#/components/schemas/Subscription'
@@ -15390,6 +15865,7 @@ components:
           description: True on hosted servers with billing.
       required:
       - cloud_mode
+      - dawarich_review_count
       - has_access
       - pending_invite_count
       - subscription
@@ -15743,7 +16219,12 @@ components:
           type: object
           additionalProperties: {}
           description: '`{exists}`'
+        dawarich:
+          type: object
+          additionalProperties: {}
+          description: '`{exists}`'
       required:
+      - dawarich
       - endurain
       - google_maps
       - immich
@@ -17585,6 +18066,17 @@ components:
           $ref: '#/components/schemas/DateFormatEnum'
         map_style:
           $ref: '#/components/schemas/MapStyleEnum'
+    PatchedDawarichIntegrationRequest:
+      type: object
+      properties:
+        server_url:
+          type: string
+          minLength: 1
+          maxLength: 255
+        api_key:
+          type: string
+          writeOnly: true
+          minLength: 1
     PatchedImmichIntegrationRequest:
       type: object
       properties:

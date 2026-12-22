@@ -513,6 +513,12 @@ export type ImmichIntegration = {
 	copy_locally: boolean;
 };
 
+export type DawarichIntegration = {
+	id: string;
+	server_url: string;
+	api_key?: string;
+};
+
 export type WandererIntegration = {
 	id: string;
 	server_url: string;

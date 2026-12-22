@@ -17,6 +17,7 @@ from adventures.services.media_quota import (
     get_user_media_usage,
 )
 from core.exceptions import APIError
+from integrations.services.dawarich import pending_stop_review_count
 from users.serializers import (
     AccountSerializer,
     CustomUserDetailsSerializer,
@@ -82,6 +83,7 @@ class AccountViewSet(viewsets.GenericViewSet):
             'user': user_data,
             'pending_invite_count': pending_invites,
             'unread_comment_count': unread_comment_count(user),
+            'dawarich_review_count': pending_stop_review_count(user),
             **self.account_extras(user),
         })
 

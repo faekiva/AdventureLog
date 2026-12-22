@@ -1,4 +1,4 @@
-from .models import EndurainIntegration, ImmichIntegration, WandererIntegration
+from .models import DawarichIntegration, EndurainIntegration, ImmichIntegration, WandererIntegration
 from rest_framework import serializers
 
 
@@ -30,6 +30,23 @@ class EndurainIntegrationSerializer(serializers.ModelSerializer):
             'username': instance.username,
             'auth_method': instance.auth_method,
             'endurain_user_id': instance.endurain_user_id,
+        }
+
+
+class DawarichIntegrationSerializer(serializers.ModelSerializer):
+    api_key = serializers.CharField(write_only=True, required=False)
+
+    class Meta:
+        model = DawarichIntegration
+        fields = ['id', 'server_url', 'api_key', 'last_synced_at', 'last_sync_error']
+        read_only_fields = ['id', 'last_synced_at', 'last_sync_error']
+
+    def to_representation(self, instance):
+        return {
+            'id': str(instance.id),
+            'server_url': instance.server_url,
+            'last_synced_at': instance.last_synced_at.isoformat() if instance.last_synced_at else None,
+            'last_sync_error': instance.last_sync_error or '',
         }
 
 
@@ -73,3 +90,4 @@ class IntegrationStatusSerializer(serializers.Serializer):
     strava = serializers.DictField(help_text='`{global, user}`: the server can use Strava; you connected it.')
     wanderer = serializers.DictField(help_text='`{exists}`')
     endurain = serializers.DictField(help_text='`{exists}`')
+    dawarich = serializers.DictField(help_text='`{exists}`')

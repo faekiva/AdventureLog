@@ -1,0 +1,99 @@
+/** Pure helpers for the Dawarich stop review page and picker. */
+
+export type DawarichCandidate = {
+	key: string;
+	source: 'location' | 'local';
+	id: string;
+	name: string;
+	category?: string;
+	category_group?: string;
+	address?: string;
+	latitude: number | null;
+	longitude: number | null;
+	distance_m: number | null;
+	visit_count: number;
+	last_visited_at: string | null;
+};
+
+export type DawarichStop = {
+	id: string;
+	start_at: string;
+	end_at: string;
+	date: string;
+	duration_seconds: number;
+	latitude: number;
+	longitude: number;
+	radius_m: number;
+	candidates: DawarichCandidate[];
+	preselected_key: string | null;
+	status: string;
+};
+
+export type DawarichIntegration = {
+	id: string;
+	server_url: string;
+};
+
+export type DawarichStopsResponse = {
+	stops: DawarichStop[];
+	scanned_points: number;
+	new_stops: number;
+};
+
+export type DawarichCandidatesResponse = {
+	candidates: DawarichCandidate[];
+	preselected_key: string | null;
+	radius_m: number;
+	query: string;
+};
+
+export function formatDuration(seconds: number): string {
+	if (!Number.isFinite(seconds) || seconds <= 0) return '0m';
+	const totalMinutes = Math.round(seconds / 60);
+	const hours = Math.floor(totalMinutes / 60);
+	const minutes = totalMinutes % 60;
+	if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`;
+	if (hours > 0) return `${hours}h`;
+	return `${totalMinutes}m`;
+}
+
+export function formatDistance(distance: number | null | undefined): string {
+	if (distance === null || distance === undefined || !Number.isFinite(distance)) return '';
+	if (distance < 1000) return `${Math.round(distance)} m`;
+	return `${(distance / 1000).toFixed(1)} km`;
+}
+
+export function formatStopTime(iso: string, timeZone = 'America/Chicago'): string {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return '';
+	return new Intl.DateTimeFormat('en-US', {
+		hour: 'numeric',
+		minute: '2-digit',
+		timeZone
+	}).format(date);
+}
+
+export function formatStopDate(dateOnly: string): string {
+	const [year, month, day] = dateOnly.split('-').map(Number);
+	if (!year || !month || !day) return dateOnly;
+	const date = new Date(Date.UTC(year, month - 1, day));
+	return new Intl.DateTimeFormat('en-US', {
+		weekday: 'short',
+		month: 'short',
+		day: 'numeric',
+		year: 'numeric',
+		timeZone: 'UTC'
+	}).format(date);
+}
+
+export function visitBadge(candidate: DawarichCandidate): string {
+	if (candidate.source !== 'location' || !candidate.visit_count) return '';
+	return `Visited ${candidate.visit_count} ${candidate.visit_count === 1 ? 'time' : 'times'}`;
+}
+
+export function candidateChoice(candidate: DawarichCandidate): Record<string, string> {
+	if (candidate.source === 'location') {
+		return { choice: 'location', location_id: candidate.id };
+	}
+	return { choice: 'local', place_id: candidate.id };
+}

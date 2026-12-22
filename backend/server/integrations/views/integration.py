@@ -3,7 +3,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from integrations.models import EndurainIntegration, ImmichIntegration, StravaToken, WandererIntegration
+from integrations.models import DawarichIntegration, EndurainIntegration, ImmichIntegration, StravaToken, WandererIntegration
 from integrations.serializers import IntegrationStatusSerializer
 
 
@@ -38,4 +38,5 @@ class IntegrationStatusView(APIView):
             },
             'wanderer': {'exists': WandererIntegration.objects.filter(user=request.user).exists()},
             'endurain': {'exists': EndurainIntegration.objects.filter(user=request.user).exists()},
+            'dawarich': {'exists': DawarichIntegration.objects.filter(user=request.user).exists()},
         })

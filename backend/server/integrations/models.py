@@ -65,3 +65,76 @@ class EndurainIntegration(models.Model):
     class Meta:
         verbose_name = 'Endurain Integration'
         verbose_name_plural = 'Endurain Integrations'
+
+class DawarichIntegration(models.Model):
+    server_url = models.CharField(max_length=255)
+    api_key = models.CharField(max_length=255)
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='dawarich_integrations')
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    last_scanned_point_at = models.DateTimeField(null=True, blank=True)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    last_sync_error = models.TextField(blank=True, default='')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.user.username + ' - ' + self.server_url
+
+    class Meta:
+        verbose_name = 'Dawarich Integration'
+        verbose_name_plural = 'Dawarich Integrations'
+
+
+class DawarichStop(models.Model):
+    """One stop detected in Dawarich's raw points, and what the user decided about it."""
+
+    PENDING = 'pending'
+    CONFIRMED = 'confirmed'
+    SKIPPED = 'skipped'
+    IGNORED = 'ignored'
+    STATUS_CHOICES = [
+        (PENDING, 'Pending'),
+        (CONFIRMED, 'Confirmed'),
+        (SKIPPED, 'Skipped'),
+        (IGNORED, 'Ignored'),
+    ]
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='dawarich_stops')
+    start_at = models.DateTimeField()
+    end_at = models.DateTimeField()
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=PENDING)
+    location_id = models.UUIDField(null=True, blank=True)
+    visit_id = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'start_at', 'end_at'],
+                name='unique_dawarich_stop_per_user_window',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['user', 'status'], name='integrations_user_status_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.user.username} {self.start_at} - {self.end_at} ({self.status})'
+
+
+class DawarichIgnoredSpot(models.Model):
+    """A place (usually home or work) whose stops should never be proposed again."""
+
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, primary_key=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='dawarich_ignored_spots')
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    radius_m = models.FloatField(default=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'{self.user.username} ({self.latitude}, {self.longitude}) r={self.radius_m}m'

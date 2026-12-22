@@ -347,6 +347,21 @@
 			<CommentInbox initialUnread={data?.unreadCommentCount ?? 0} />
 		{/if}
 
+		<!-- Dawarich stops waiting for a place choice -->
+		{#if data.user && (data?.dawarichReviewCount ?? 0) > 0}
+			<a
+				href="/integrations/dawarich"
+				class="btn btn-ghost btn-sm btn-square indicator"
+				aria-label={`${data.dawarichReviewCount} Dawarich stops to review`}
+				title={`${data.dawarichReviewCount} Dawarich stops to review`}
+			>
+				<span class="indicator-item badge badge-primary badge-xs"
+					>{data.dawarichReviewCount > 99 ? '99+' : data.dawarichReviewCount}</span
+				>
+				<MapMarker class="h-5 w-5" />
+			</a>
+		{/if}
+
 		<!-- User Avatar -->
 		{#if data.user}
 			<Avatar user={data.user} cloudMode={data.cloudMode} />

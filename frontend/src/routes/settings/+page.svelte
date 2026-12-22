@@ -6,6 +6,7 @@
 	import { jobErrorMessage, waitForJob } from '#lib/jobs.js';
 	import { sanitizeBasemapType } from '#lib';
 	import type {
+		DawarichIntegration,
 		EndurainIntegration,
 		ImmichIntegration,
 		WandererIntegration,
@@ -53,6 +54,8 @@
 	let wandererIntegration: WandererIntegration | null = $state(null);
 	let endurainEnabled = $state(false);
 	let endurainIntegration: EndurainIntegration | null = $state(null);
+	let dawarichEnabled = $state(false);
+	let dawarichIntegration: DawarichIntegration | null = $state(null);
 	let activeSection = $state('profile');
 
 	let socialProviders: Provider[] = $derived(data.props.socialProviders ?? []);
@@ -99,6 +102,8 @@
 		const nextWanderer = data.props.wandererIntegration;
 		const nextEndurainEnabled = data.props.endurainEnabled;
 		const nextEndurain = data.props.endurainIntegration;
+		const nextDawarichEnabled = data.props.dawarichEnabled;
+		const nextDawarich = data.props.dawarichIntegration;
 		const nextApiKeys = data.props.apiKeys ?? [];
 		const nextSessions = data.props.sessions ?? [];
 
@@ -118,6 +123,8 @@
 			wandererIntegration = nextWanderer;
 			endurainEnabled = nextEndurainEnabled;
 			endurainIntegration = nextEndurain;
+			dawarichEnabled = nextDawarichEnabled;
+			dawarichIntegration = nextDawarich;
 			apiKeys = nextApiKeys;
 			sessions = nextSessions;
 		});
@@ -641,6 +648,8 @@
 						bind:wandererIntegration
 						bind:endurainEnabled
 						bind:endurainIntegration
+						bind:dawarichEnabled
+						bind:dawarichIntegration
 					/>
 				{:else if activeSection === 'data'}
 					<DataSettingsPanel

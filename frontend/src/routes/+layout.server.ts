@@ -22,6 +22,7 @@ export const load: LayoutServerLoad = async (event) => {
 	// Both badge counts arrive with the session lookup in the auth hook: no extra requests.
 	const pendingInviteCount = event.locals.user ? (event.locals.pendingInviteCount ?? 0) : 0;
 	const unreadCommentCount = event.locals.user ? (event.locals.unreadCommentCount ?? 0) : 0;
+	const dawarichReviewCount = event.locals.user ? (event.locals.dawarichReviewCount ?? 0) : 0;
 
 	if (event.locals.user) {
 		return {
@@ -31,7 +32,8 @@ export const load: LayoutServerLoad = async (event) => {
 			cloudMode,
 			locale: event.locals.locale,
 			pendingInviteCount,
-			unreadCommentCount
+			unreadCommentCount,
+			dawarichReviewCount
 		};
 	}
 	return {
@@ -41,6 +43,7 @@ export const load: LayoutServerLoad = async (event) => {
 		cloudMode,
 		locale: event.locals.locale,
 		pendingInviteCount,
-		unreadCommentCount
+		unreadCommentCount,
+		dawarichReviewCount
 	};
 };

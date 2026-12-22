@@ -3,6 +3,7 @@
 	import { t } from 'svelte-i18n';
 	import { addToast } from '#lib/toasts.js';
 	import type {
+		DawarichIntegration,
 		EndurainIntegration,
 		ImmichIntegration,
 		User,
@@ -32,6 +33,8 @@
 		wandererIntegration?: WandererIntegration | null;
 		endurainEnabled?: boolean;
 		endurainIntegration?: EndurainIntegration | null;
+		dawarichEnabled?: boolean;
+		dawarichIntegration?: DawarichIntegration | null;
 	}
 
 	let {
@@ -43,7 +46,9 @@
 		wandererEnabled = $bindable(false),
 		wandererIntegration = $bindable(null),
 		endurainEnabled = $bindable(false),
-		endurainIntegration = $bindable(null)
+		endurainIntegration = $bindable(null),
+		dawarichEnabled = $bindable(false),
+		dawarichIntegration = $bindable(null)
 	}: Props = $props();
 
 	let endurainServerUrl = $state('');
@@ -70,6 +75,12 @@
 		id: ''
 	});
 
+	let newDawarichIntegration: DawarichIntegration = $state({
+		server_url: '',
+		api_key: '',
+		id: ''
+	});
+
 	const builtinIcons = {
 		osm: MapIcon,
 		wikipedia: BookOpenPageVariant,
@@ -83,6 +94,10 @@
 
 	function cancelWandererEdit() {
 		newWandererIntegration = { server_url: '', api_key: '', id: '' };
+	}
+
+	function cancelDawarichEdit() {
+		newDawarichIntegration = { server_url: '', api_key: '', id: '' };
 	}
 
 	function handleImmichError(data: {
@@ -323,6 +338,52 @@
 			resetEndurainForm();
 		} else {
 			addToast('error', $t('endurain.disconnect_error'));
+		}
+	}
+
+
+	async function enableDawarichIntegration() {
+		const isUpdate = !!(newDawarichIntegration.id || dawarichIntegration?.id);
+		const url = '/api/integrations/dawarich/';
+		const method = isUpdate ? 'PATCH' : 'POST';
+		const body: { server_url: string; api_key?: string } = {
+			server_url: newDawarichIntegration.server_url.trim()
+		};
+		const apiKey = newDawarichIntegration.api_key.trim();
+		if (apiKey) body.api_key = apiKey;
+
+		try {
+			const res = await fetch(url, {
+				method,
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body)
+			});
+			const responseData = await res.json();
+			if (res.ok) {
+				addToast('success', isUpdate ? 'Dawarich integration updated' : 'Connected to Dawarich');
+				dawarichIntegration = responseData;
+				dawarichEnabled = true;
+				newDawarichIntegration = { server_url: '', api_key: '', id: '' };
+			} else {
+				addToast('error', apiErrorMessage(responseData, 'Error connecting to Dawarich'));
+			}
+		} catch {
+			addToast('error', 'Error connecting to Dawarich');
+		}
+	}
+
+	async function dawarichDisconnect() {
+		const res = await fetch('/api/integrations/dawarich/', {
+			method: 'DELETE',
+			headers: { 'Content-Type': 'application/json' }
+		});
+		if (res.ok) {
+			addToast('success', 'Dawarich disconnected');
+			dawarichEnabled = false;
+			dawarichIntegration = null;
+			newDawarichIntegration = { server_url: '', api_key: '', id: '' };
+		} else {
+			addToast('error', 'Error disconnecting Dawarich');
 		}
 	}
 
@@ -609,6 +670,120 @@
 									type="button"
 									class="btn btn-ghost w-full sm:w-auto"
 									onclick={cancelWandererEdit}
+								>
+									{$t('settings.integrations_hub.cancel')}
+								</button>
+							{/if}
+						</div>
+					</div>
+				{/if}
+			</div>
+
+
+			<!-- Dawarich -->
+			<div class="rounded-xl border border-base-300 bg-base-200/60 p-5">
+				<div class="flex items-start gap-4">
+					<div
+						class="w-10 h-10 shrink-0 rounded-lg bg-base-100 p-1.5 grid place-items-center text-xl"
+					>
+						📍
+					</div>
+					<div class="min-w-0 flex-1">
+						<div class="flex items-start justify-between gap-3">
+							<h3 class="text-lg font-semibold">Dawarich</h3>
+							{#if dawarichEnabled}
+								<span class="badge badge-success badge-sm shrink-0">{$t('settings.connected')}</span>
+							{:else}
+								<span class="badge badge-error badge-outline badge-sm shrink-0">
+									{$t('settings.disconnected')}
+								</span>
+							{/if}
+						</div>
+						<p class="text-sm text-base-content/80 mt-1">
+							Import your Dawarich location history as visits, reviewing each detected stop and
+							picking the place yourself.
+						</p>
+					</div>
+				</div>
+
+				{#if dawarichIntegration && !newDawarichIntegration.id}
+					<div class="mt-4 space-y-3">
+						<p class="text-sm text-base-content/80 truncate" title={dawarichIntegration.server_url}>
+							{dawarichIntegration.server_url}
+						</p>
+						<div class="flex flex-wrap gap-2">
+							<a href="/integrations/dawarich" class="btn btn-sm btn-primary">Review stops</a>
+							<button
+								type="button"
+								class="btn btn-sm btn-outline"
+								onclick={() => {
+									if (dawarichIntegration) {
+										newDawarichIntegration = { ...dawarichIntegration, api_key: '' };
+									}
+								}}
+							>
+								{$t('settings.integrations_hub.edit')}
+							</button>
+							<button
+								type="button"
+								class="btn btn-sm btn-error btn-outline"
+								onclick={dawarichDisconnect}
+							>
+								{$t('settings.integrations_hub.disconnect')}
+							</button>
+						</div>
+					</div>
+				{/if}
+
+				{#if !dawarichIntegration || newDawarichIntegration.id}
+					<div class="mt-4 space-y-4">
+						<div class="flex flex-col">
+							<label class="field-label" for="dawarich-server-url">Dawarich URL</label>
+							<input
+								id="dawarich-server-url"
+								type="url"
+								class="input input-primary focus:input-primary w-full"
+								placeholder="https://dawarich.example.com"
+								bind:value={newDawarichIntegration.server_url}
+							/>
+						</div>
+
+						<div class="flex flex-col">
+							<label class="field-label" for="dawarich-api-key">Dawarich API key</label>
+							<input
+								id="dawarich-api-key"
+								type="password"
+								class="input input-primary focus:input-primary w-full"
+								placeholder="Paste your existing API key"
+								autocomplete="off"
+								bind:value={newDawarichIntegration.api_key}
+							/>
+							<p class="mt-1 text-sm text-warning">
+								Paste your existing Dawarich API key — don't generate a new one. Dawarich has
+								one key per user and generating a new key stops your phone's uploads.
+							</p>
+							{#if newDawarichIntegration.id}
+								<p class="mt-1 text-sm text-base-content/70">
+									Leave the key blank to keep the saved one.
+								</p>
+							{/if}
+						</div>
+
+						<div class="flex flex-wrap items-center gap-2">
+							<button
+								type="button"
+								class="btn btn-primary w-full sm:w-auto"
+								onclick={enableDawarichIntegration}
+							>
+								{!dawarichIntegration?.id
+									? $t('settings.integrations_hub.connect')
+									: $t('settings.integrations_hub.update')}
+							</button>
+							{#if newDawarichIntegration.id}
+								<button
+									type="button"
+									class="btn btn-ghost w-full sm:w-auto"
+									onclick={cancelDawarichEdit}
 								>
 									{$t('settings.integrations_hub.cancel')}
 								</button>

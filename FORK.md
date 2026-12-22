@@ -19,6 +19,7 @@ One line per commit on top of the base tag, bottom-up:
 | `adventures: a visit with no date makes a place visited` | rules, list/pin/dashboard/stats annotations and the "Visited (date unknown)" UI control |
 | `fork: FORK.md, Fork Policy, upstream sync scripts and fork CI` | the fork's own infrastructure (see `AGENTS.md`) |
 | `frontend: host-only session cookie and legacy domain cleanup` | `lib/server/session-cookies.ts`: `sessionid` is host-only by default and honours non-empty `COOKIE_DOMAIN`; the legacy parent-domain `sessionid`/`csrftoken` cookies are expired on login, logout and when duplicated in a request |
+| `integrations: Dawarich location history import with a place picker` | `DawarichIntegration`, `DawarichStop`, `DawarichIgnoredSpot` (migration `0010_dawarich`), `services/dawarich/` (points client, cluster+gap stop detection, candidate list from own Locations + `LocalPlace`, preselection, confirm/skip/ignore, hourly `jobs.sync_dawarich`), Dawarich settings card, review page `/integrations/dawarich`, navbar stops-to-review badge; key is write-only and must be the existing Dawarich key |
 
 `scripts/sync-fork-upstream.mjs`, `scripts/run-sync-fork-upstream.mjs`, `AGENTS.md`, this file and
 `.github/workflows/fork-*.yml` are fork infrastructure (see `AGENTS.md` § Fork Policy) — a conflict

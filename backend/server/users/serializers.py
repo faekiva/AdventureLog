@@ -335,6 +335,7 @@ class AccountSerializer(serializers.Serializer):
     user = CustomUserDetailsSerializer()
     pending_invite_count = serializers.IntegerField(help_text='Collection invites waiting for an answer.')
     unread_comment_count = serializers.IntegerField(help_text='Comments in your inbox you have not seen.')
+    dawarich_review_count = serializers.IntegerField(help_text='Dawarich stops waiting for a place choice.')
 
 
 class UserStatsSerializer(serializers.Serializer):

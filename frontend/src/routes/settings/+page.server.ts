@@ -3,6 +3,7 @@ import type { ServerInfo } from '#lib/api/index.js';
 import type { PageServerLoad } from '../$types';
 import type {
 	APIKey,
+	DawarichIntegration,
 	EndurainIntegration,
 	ImmichIntegration,
 	MediaUsage,
@@ -53,6 +54,7 @@ type IntegrationsSummary = {
 	strava: { global: boolean; user: boolean };
 	wanderer: { exists: boolean };
 	endurain?: { exists: boolean };
+	dawarich?: { exists: boolean };
 };
 
 export const load: PageServerLoad = async (event) => {
@@ -78,6 +80,7 @@ export const load: PageServerLoad = async (event) => {
 		passwordPolicy,
 		wandererIntegration,
 		endurainIntegration,
+		dawarichIntegration,
 		sessionsResponse
 	] = await Promise.all([
 		djangoSessionJson<EmailListResponse>(event, '/api/auth/browser/v1/account/email'),
@@ -96,6 +99,7 @@ export const load: PageServerLoad = async (event) => {
 		authConfig.then((config) => config.password_policy),
 		djangoSessionJson<WandererIntegration>(event, '/api/integrations/wanderer/'),
 		djangoSessionJson<EndurainIntegration>(event, '/api/integrations/endurain/'),
+		djangoSessionJson<DawarichIntegration>(event, '/api/integrations/dawarich/'),
 		djangoSessionJson<SessionsListResponse>(event, '/api/auth/browser/v1/auth/sessions')
 	]);
 
@@ -120,6 +124,8 @@ export const load: PageServerLoad = async (event) => {
 			wandererIntegration,
 			endurainEnabled: integrations.endurain?.exists ?? false,
 			endurainIntegration,
+			dawarichEnabled: integrations.dawarich?.exists ?? false,
+			dawarichIntegration,
 			apiKeys,
 			mediaUsage,
 			passwordPolicy,
