@@ -1,0 +1,98 @@
+# The fork's own check: backend tests (including the visited-rule tests) and the frontend build.
+# Upstream's workflows are disabled on the fork by scripts/sync-fork-upstream.mjs.
+name: Fork CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_DB: database
+          POSTGRES_USER: adventure
+          POSTGRES_PASSWORD: changeme123
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U adventure -d database"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: set up python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: install dependencies
+        working-directory: backend/server
+        run: |
+          sudo apt update -q
+          sudo apt install -y -q python3-gdal
+          pip install -r requirements-dev.txt
+
+      - name: lint
+        working-directory: backend/server
+        run: flake8 --config .flake8 .
+
+      - name: tests
+        working-directory: backend/server
+        env:
+          PGHOST: "127.0.0.1"
+          PGDATABASE: "database"
+          PGUSER: "adventure"
+          PGPASSWORD: "changeme123"
+          SECRET_KEY: "changeme123"
+          DJANGO_ADMIN_USERNAME: "admin"
+          DJANGO_ADMIN_PASSWORD: "admin"
+          DJANGO_ADMIN_EMAIL: "admin@example.com"
+          PUBLIC_URL: "http://localhost:8000"
+          CSRF_TRUSTED_ORIGINS: "http://localhost:5173,http://localhost:8000"
+          DEBUG: "True"
+          FRONTEND_URL: "http://localhost:5173"
+          DJANGO_SETTINGS_MODULE: "main.test_settings"
+        run: |
+          python manage.py makemigrations --check --dry-run
+          # The whole backend suite, which includes adventures.tests.locations.test_visited_without_date.
+          python manage.py test --verbosity=1
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: install dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: build
+        working-directory: frontend
+        run: pnpm run build
+
+      - name: unit tests
+        working-directory: frontend
+        run: pnpm run test:unit
