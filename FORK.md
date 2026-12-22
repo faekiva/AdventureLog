@@ -18,6 +18,7 @@ One line per commit on top of the base tag, bottom-up:
 | `map: keep the search bar and its results above the floating toolbar` | phone layering fix (`z-30` on the search-bar row) |
 | `adventures: a visit with no date makes a place visited` | rules, list/pin/dashboard/stats annotations and the "Visited (date unknown)" UI control |
 | `fork: FORK.md, Fork Policy, upstream sync scripts and fork CI` | the fork's own infrastructure (see `AGENTS.md`) |
+| `frontend: host-only session cookie and legacy domain cleanup` | `lib/server/session-cookies.ts`: `sessionid` is host-only by default and honours non-empty `COOKIE_DOMAIN`; the legacy parent-domain `sessionid`/`csrftoken` cookies are expired on login, logout and when duplicated in a request |
 
 `scripts/sync-fork-upstream.mjs`, `scripts/run-sync-fork-upstream.mjs`, `AGENTS.md`, this file and
 `.github/workflows/fork-*.yml` are fork infrastructure (see `AGENTS.md` § Fork Policy) — a conflict
@@ -31,7 +32,8 @@ in them resolves to our side.
   the tiles the two toggles appear and draw nothing, and without the table `LOCAL_PLACES_ENABLED`
   must stay `false` (the default).
 - **`LOCAL_PLACES_ENABLED`** (default `false`) switches Nearby recommendations and Places search to
-  the `LocalPlace` table. `COOKIE_DOMAIN` is unset by default (upstream behaviour).
+  the `LocalPlace` table. `COOKIE_DOMAIN` is unset by default: Django and the frontend both keep
+  their cookies host-only, and a non-empty value opts into that parent domain.
 - **Visited rule:** a place is visited when one of its visits has started (start date today or
   earlier, UTC) or when it has a visit with no start date and an empty end date or an end date today
   or earlier. A visit dated in the future still does not count. The single source of truth is

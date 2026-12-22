@@ -1,9 +1,12 @@
 export { backendApiUrl, fetchCSRFToken, getServerEndpoint } from '#lib/server/django-proxy.js';
 export {
 	buildAuthCookieHeader,
+	clearLegacySessionCookies,
 	clearSessionCookie,
 	extractSessionIdFromResponse,
 	getSessionCookieOptions,
+	hasDuplicateSessionCookies,
+	resolveLegacySessionCookieDomain,
 	resolveSessionCookieDomain,
 	setSessionFromResponse
 } from '#lib/server/session-cookies.js';

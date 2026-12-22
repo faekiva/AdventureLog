@@ -158,6 +158,34 @@ describe('authHook', () => {
 
 		expect(del).toHaveBeenCalledWith('csrftoken', { path: '/' });
 	});
+
+	it('expires the legacy domain cookies when a request carries duplicate session cookies', async () => {
+		const { event, delete: del } = mockRequestEvent({
+			url: 'https://adventurelog.example.com/api/locations/',
+			cookies: { sessionid: 'host-only' },
+			headers: { cookie: 'sessionid=legacy; sessionid=host-only' }
+		});
+
+		await run(authHook, event, mockResolve());
+
+		expect(del).toHaveBeenCalledWith('sessionid', { path: '/', domain: '.example.com' });
+		expect(del).toHaveBeenCalledWith('csrftoken', { path: '/', domain: '.example.com' });
+	});
+
+	it('leaves the parent domain alone when no legacy cookie is present', async () => {
+		const { event, delete: del } = mockRequestEvent({
+			url: 'https://adventurelog.example.com/api/locations/',
+			cookies: { sessionid: 'host-only' },
+			headers: { cookie: 'sessionid=host-only' }
+		});
+
+		await run(authHook, event, mockResolve());
+
+		expect(del).not.toHaveBeenCalledWith(
+			'sessionid',
+			expect.objectContaining({ domain: '.example.com' })
+		);
+	});
 });
 
 describe('themeHook', () => {

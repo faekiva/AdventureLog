@@ -1,8 +1,10 @@
 import { sequence, type Handle, type HandleServerError } from '@sveltejs/kit/hooks';
 import { themes } from '#lib';
 import {
+	clearLegacySessionCookies,
 	clearSessionCookie,
 	getServerEndpoint,
+	hasDuplicateSessionCookies,
 	setSessionFromResponse
 } from '#lib/index.server.js';
 
@@ -19,6 +21,9 @@ export function isEmbedPath(pathname: string): boolean {
 }
 
 export const authHook: Handle = async ({ event, resolve }) => {
+	if (hasDuplicateSessionCookies(event.request.headers.get('cookie') || '')) {
+		clearLegacySessionCookies(event);
+	}
 	event.cookies.delete('csrftoken', { path: '/' });
 	event.locals.subscription = null;
 	event.locals.hasAccess = true;
