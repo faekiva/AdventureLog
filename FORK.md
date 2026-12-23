@@ -20,21 +20,34 @@ One line per commit on top of the base tag, bottom-up:
 | `fork: FORK.md, Fork Policy, upstream sync scripts and fork CI` | the fork's own infrastructure (see `AGENTS.md`) |
 | `frontend: host-only session cookie and legacy domain cleanup` | `lib/server/session-cookies.ts`: `sessionid` is host-only by default and honours non-empty `COOKIE_DOMAIN`; the legacy parent-domain `sessionid`/`csrftoken` cookies are expired on login, logout and when duplicated in a request |
 | `integrations: Dawarich location history import with a place picker` | `DawarichIntegration`, `DawarichStop`, `DawarichIgnoredSpot` (migration `0010_dawarich`), `services/dawarich/` (points client, cluster+gap stop detection, candidate list from own Locations + `LocalPlace`, preselection, confirm/skip/ignore, hourly `jobs.sync_dawarich`), Dawarich settings card, review page `/integrations/dawarich`, navbar stops-to-review badge; key is write-only and must be the existing Dawarich key |
+| `places: normalize search text for Japanese and multi-region names` | `local_source.normalize_query()` is the dataset's normalization (NFKD, drop U+0300–U+036F only, NFKC, casefold, delete apostrophes, other than letters/numbers to space, collapse), so CJK names match on substrings — `一蘭` finds `一蘭 渋谷店` |
+| `places: a region column on LocalPlace` | `LocalPlace.region` (migration `0093_localplace_region`, indexed, default `''`) for the loader's per-region swap; rows from another region are no longer labelled Chicago; Dawarich import candidates cover every region |
+| `places: rank local search by the map centre and fall through outside it` | `GET /api/places/search/?near=lat,lon`: local rows answer only within 50 km of `near`, ranked by text score then distance, and otherwise Nominatim/Google answer; the map page's search bar sends the viewport centre |
+| `nearby: fall back to the upstream provider outside local coverage` | with `LOCAL_PLACES_ENABLED`, a point with no `LocalPlace` row within the radius queries Overpass instead of returning nothing |
+| `map: pick the places tiles from /tiles/regions.json` | `lib/map/placesLayers.ts`: `places-businesses.pmtiles` / `places-pois.pmtiles` when `regions.json` is published, the legacy Chicago pair when it is missing or unreadable |
+| `fork: the upstream sync renumbers the whole fork migration chain` | `scripts/sync-fork-upstream.mjs` moves every fork migration behind upstream's newest, keeping the chain, with tests in `scripts/tests/` that fork CI runs |
 
-`scripts/sync-fork-upstream.mjs`, `scripts/run-sync-fork-upstream.mjs`, `AGENTS.md`, this file and
-`.github/workflows/fork-*.yml` are fork infrastructure (see `AGENTS.md` § Fork Policy) — a conflict
-in them resolves to our side.
+`scripts/sync-fork-upstream.mjs`, `scripts/run-sync-fork-upstream.mjs`, `scripts/tests/`,
+`AGENTS.md`, this file and `.github/workflows/fork-*.yml` are fork infrastructure (see `AGENTS.md`
+§ Fork Policy) — a conflict in them resolves to our side.
 
 ## Notes for deployments
 
-- **Tiles are not in this repo.** The Businesses and POIs layers read
-  `/tiles/chicago-businesses.pmtiles` and `/tiles/chicago-osm-pois.pmtiles` from the app's origin.
-  The tile files and the dataset loader for `adventures_localplace` live outside the fork; without
-  the tiles the two toggles appear and draw nothing, and without the table `LOCAL_PLACES_ENABLED`
-  must stay `false` (the default).
+- **Tiles are not in this repo.** The Businesses and POIs layers read `/tiles/regions.json` from
+  the app's origin: when it is published (a version 1 manifest) they read
+  `/tiles/places-businesses.pmtiles` and `/tiles/places-pois.pmtiles`, and when it is missing or
+  unreadable they fall back to `/tiles/chicago-businesses.pmtiles` and
+  `/tiles/chicago-osm-pois.pmtiles`. The tile files and the dataset loader for
+  `adventures_localplace` live outside the fork; without the tiles the two toggles appear and draw
+  nothing, and without the table `LOCAL_PLACES_ENABLED` must stay `false` (the default).
 - **`LOCAL_PLACES_ENABLED`** (default `false`) switches Nearby recommendations and Places search to
-  the `LocalPlace` table. `COOKIE_DOMAIN` is unset by default: Django and the frontend both keep
-  their cookies host-only, and a non-empty value opts into that parent domain.
+  the `LocalPlace` table. Places search takes the map centre as `near=lat,lon`: local rows answer
+  only within 50 km of it, ranked by text score then distance, and outside that range (or when
+  nothing matches) Nominatim/Google answer as they do without the table; with no `near` any local
+  match answers. Nearby falls back to Overpass when the table has no row within the radius.
+  `LocalPlace.region` names the dataset region a row belongs to (default `''`).
+  `COOKIE_DOMAIN` is unset by default: Django and the frontend both keep their cookies host-only,
+  and a non-empty value opts into that parent domain.
 - **Visited rule:** a place is visited when one of its visits has started (start date today or
   earlier, UTC) or when it has a visit with no start date and an empty end date or an end date today
   or earlier. A visit dated in the future still does not count. The single source of truth is

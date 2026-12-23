@@ -28,11 +28,13 @@ These files are ours outright; a merge conflict in them takes the fork's side:
 
 - `FORK.md` — what the stack carries and how to upgrade.
 - `AGENTS.md` — this file.
-- `scripts/sync-fork-upstream.mjs` and `scripts/run-sync-fork-upstream.mjs` — the daily upstream
-  sync and the runner the bb automation executes (`origin/main`'s copy of the sync script is what
-  runs, so a fix reaches the schedule by merging to `main`).
+- `scripts/sync-fork-upstream.mjs`, `scripts/run-sync-fork-upstream.mjs` and `scripts/tests/sync-fork-upstream.test.mjs` — the daily upstream
+  sync, its runner the bb automation executes (`origin/main`'s copy of the sync script is what
+  runs, so a fix reaches the schedule by merging to `main`), and the sync's tests (`node --test
+  scripts/tests/*.test.mjs`).
 - `.github/workflows/fork-ci.yml` — the only workflow enabled on the fork: backend tests (including
-  the visited-rule tests) and the frontend build. Upstream's workflows are disabled by the sync
+  the visited-rule tests and the places tests), the fork sync script's tests, and the frontend
+  build and unit tests. Upstream's workflows are disabled by the sync
   because they publish images and need upstream's secrets.
 
 ## Upstream sync
@@ -47,7 +49,7 @@ Mechanical rules:
 | Case | Rule |
 |---|---|
 | `frontend/pnpm-lock.yaml` | take upstream's side, then regenerate with `pnpm install --lockfile-only` in `frontend/` so the fork's `pmtiles` entry is back; a generated commit carries it |
-| Django migration leaf (our `*_local_place` migration alongside a new upstream `0092_*`) | after the rebase, renumber ours to the next free number and point its `dependencies` at upstream's newest migration; a generated commit with the `Fork-Sync-Generated: migration` trailer carries it |
+| Django migration leaf (our `*_local_place` / `*_localplace_region` migrations alongside a new upstream `0092_*`) | after the rebase, renumber our migrations as one chain to the numbers after upstream's newest and point the first one's `dependencies` at upstream's newest migration; a generated commit with the `Fork-Sync-Generated: migration` trailer carries it |
 | `FORK.md`, `AGENTS.md`, `scripts/sync-*.mjs`, `.github/workflows/fork-*.yml` | take the fork's side |
 | anything else upstream changed that the fork edits | escalate |
 
