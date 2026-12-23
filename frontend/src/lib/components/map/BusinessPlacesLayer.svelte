@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import * as maplibregl from 'maplibre-gl';
 	import { Protocol } from 'pmtiles';
+	import { loadPlacesLayerFiles, type PlacesLayerFiles } from '#lib/map/placesLayers.js';
 
 	export type BusinessPlace = {
 		id: string;
@@ -36,7 +37,6 @@
 			dots: 'businesses-dots',
 			labels: 'businesses-labels',
 			sourceLayer: 'places',
-			pmtiles: '/tiles/chicago-businesses.pmtiles',
 			minzoom: 11,
 			radius: [11, 2.2, 14, 3.2, 16, 5.2, 18, 6.8],
 			attribution: 'Foursquare, Overture Maps, OpenStreetMap (CDLA-Permissive-2.0, ODbL)'
@@ -46,15 +46,24 @@
 			dots: 'osm-pois-dots',
 			labels: 'osm-pois-labels',
 			sourceLayer: 'pois',
-			pmtiles: '/tiles/chicago-osm-pois.pmtiles',
 			minzoom: 12,
 			radius: [12, 2, 14, 3, 16, 4.6, 18, 6],
 			attribution: 'OpenStreetMap (ODbL)'
 		}
 	};
 
+	// The tile files come from /tiles/regions.json: the multi-region pair when it is published, the
+	// legacy Chicago pair when it is not. Nothing is added until that resolves, so the layer never
+	// starts on the wrong file.
+	let layerFiles: PlacesLayerFiles | null = $state(null);
+
 	// Derived from the variant prop: the component is instantiated once per layer.
-	let conf = $derived(variants[variant]);
+	let conf = $derived.by(() => {
+		const base = variants[variant];
+		const pmtiles =
+			layerFiles === null ? null : variant === 'poi' ? layerFiles.pois : layerFiles.businesses;
+		return { ...base, pmtiles };
+	});
 	let layerIds = $derived([conf.dots, conf.labels]);
 
 	let protocolReady = false;
@@ -121,6 +130,7 @@
 	function addLayers(m: any) {
 		if (!m || typeof m.addSource !== 'function') return;
 		if (!m.isStyleLoaded?.()) return;
+		if (!conf.pmtiles) return;
 		if (!m.getSource(conf.source)) {
 			m.addSource(conf.source, {
 				type: 'vector',
@@ -226,7 +236,12 @@
 		canvas.style.cursor = hit ? 'pointer' : '';
 	}
 
-	onMount(() => registerProtocol());
+	onMount(() => {
+		registerProtocol();
+		void loadPlacesLayerFiles().then((files) => {
+			layerFiles = files;
+		});
+	});
 
 	$effect(() => {
 		const m = map;
