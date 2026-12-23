@@ -16624,6 +16624,10 @@ components:
           maxLength: 200
         is_public:
           type: boolean
+        is_daily_place:
+          type: boolean
+          description: Presence here on one local day becomes a single visit, created
+            automatically.
         collections:
           type: array
           items:
@@ -16980,6 +16984,10 @@ components:
           maxLength: 200
         is_public:
           type: boolean
+        is_daily_place:
+          type: boolean
+          description: Presence here on one local day becomes a single visit, created
+            automatically.
         collections:
           type: array
           items:
@@ -17116,6 +17124,10 @@ components:
           maxLength: 200
         is_public:
           type: boolean
+        is_daily_place:
+          type: boolean
+          description: Presence here on one local day becomes a single visit, created
+            automatically.
         collections:
           type: array
           items:
@@ -18376,6 +18388,10 @@ components:
           maxLength: 200
         is_public:
           type: boolean
+        is_daily_place:
+          type: boolean
+          description: Presence here on one local day becomes a single visit, created
+            automatically.
         collections:
           type: array
           items:

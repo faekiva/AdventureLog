@@ -108,6 +108,10 @@ class DawarichStop(models.Model):
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=PENDING)
     location_id = models.UUIDField(null=True, blank=True)
     visit_id = models.UUIDField(null=True, blank=True)
+    daily_date = models.DateField(
+        null=True, blank=True,
+        help_text='The local day this stop was created for as a daily place visit.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -116,6 +120,11 @@ class DawarichStop(models.Model):
             models.UniqueConstraint(
                 fields=['user', 'start_at', 'end_at'],
                 name='unique_dawarich_stop_per_user_window',
+            ),
+            models.UniqueConstraint(
+                fields=['user', 'location_id', 'daily_date'],
+                condition=models.Q(daily_date__isnull=False, location_id__isnull=False),
+                name='unique_daily_place_visit_per_day',
             ),
         ]
         indexes = [

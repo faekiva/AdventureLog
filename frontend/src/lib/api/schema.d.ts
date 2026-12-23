@@ -5636,6 +5636,8 @@ export interface components {
             tags?: string[] | null;
             location?: string | null;
             is_public?: boolean;
+            /** @description Presence here on one local day becomes a single visit, created automatically. */
+            is_daily_place?: boolean;
             collections?: string[];
             /** Format: date-time */
             readonly created_at: string;
@@ -5767,6 +5769,8 @@ export interface components {
             tags?: string[] | null;
             location?: string | null;
             is_public?: boolean;
+            /** @description Presence here on one local day becomes a single visit, created automatically. */
+            is_daily_place?: boolean;
             collections?: string[];
             /** Format: date-time */
             readonly created_at: string;
@@ -5805,6 +5809,8 @@ export interface components {
             tags?: string[] | null;
             location?: string | null;
             is_public?: boolean;
+            /** @description Presence here on one local day becomes a single visit, created automatically. */
+            is_daily_place?: boolean;
             collections?: string[];
             link?: (string) | null;
             /** Format: double */
@@ -6362,6 +6368,8 @@ export interface components {
             tags?: string[] | null;
             location?: string | null;
             is_public?: boolean;
+            /** @description Presence here on one local day becomes a single visit, created automatically. */
+            is_daily_place?: boolean;
             collections?: string[];
             link?: (string) | null;
             /** Format: double */

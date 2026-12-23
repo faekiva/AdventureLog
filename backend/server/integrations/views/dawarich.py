@@ -177,6 +177,7 @@ class DawarichViewSet(viewsets.GenericViewSet):
         return Response({
             'scanned_points': result.scanned_points,
             'new_stops': result.new_stops,
+            'new_visits': result.new_visits,
             'last_synced_at': integration.last_synced_at.isoformat() if integration.last_synced_at else None,
             'last_sync_error': integration.last_sync_error or '',
         })
