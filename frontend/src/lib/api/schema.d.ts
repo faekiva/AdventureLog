@@ -1825,6 +1825,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/integrations/dawarich/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get your Dawarich connection */
+        get: operations["integrations_dawarich_retrieve"];
+        put?: never;
+        /**
+         * Connect Dawarich
+         * @description Paste your existing Dawarich API key: Dawarich has one key per user and generating a
+         *     new one stops the phone's uploads. The address and key are checked before saving.
+         */
+        post: operations["integrations_dawarich_create"];
+        /** Disconnect Dawarich */
+        delete: operations["integrations_dawarich_destroy"];
+        options?: never;
+        head?: never;
+        /** Change your Dawarich connection; leave out `api_key` to keep the current one. */
+        patch: operations["integrations_dawarich_partial_update"];
+        trace?: never;
+    };
+    "/api/integrations/dawarich/stops/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the pending review queue from the last sync. */
+        get: operations["dawarich_stops"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/integrations/dawarich/stops/{stop_id}/candidates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List candidate places for one stop; `radius` widens the list, `q` searches by name. */
+        get: operations["dawarich_stop_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/integrations/dawarich/stops/{stop_id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm, skip, ignore, or create a new place for one stop. */
+        post: operations["dawarich_stop_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/integrations/dawarich/stops/confirm-all/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm every pending stop that has a preselected candidate. */
+        post: operations["dawarich_confirm_all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/integrations/dawarich/sync/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync with Dawarich now: read new points and queue any stops that have closed. */
+        post: operations["dawarich_sync_now"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/integrations/endurain/": {
         parameters: {
             query?: never;
@@ -4203,6 +4312,15 @@ export interface components {
             collection?: string | null;
             items: components["schemas"]["ChecklistItemRequest"][];
         };
+        /**
+         * @description * `location` - location
+         *     * `local` - local
+         *     * `new` - new
+         *     * `skip` - skip
+         *     * `ignore` - ignore
+         * @enum {string}
+         */
+        ChoiceEnum: "location" | "local" | "new" | "skip" | "ignore";
         /** @description Expose a model `coordinates` PointField as read-only latitude/longitude. */
         City: {
             readonly id: string;
@@ -4787,6 +4905,37 @@ export interface components {
          * @enum {string}
          */
         DateFormatEnum: "locale" | "mdy" | "dmy" | "ymd";
+        DawarichConfirmRequest: {
+            choice: components["schemas"]["ChoiceEnum"];
+            /**
+             * Format: uuid
+             * @description For `location`: the existing place.
+             */
+            location_id?: string;
+            /** @description For `local`: the LocalPlace id. */
+            place_id?: string;
+            /** @description For `new`: the place name at the stop. */
+            name?: string;
+            /**
+             * Format: double
+             * @description For `ignore`: how wide the ignored spot is.
+             */
+            radius_m?: number;
+            /** @description Defaults to America/Chicago. */
+            timezone?: string;
+        };
+        DawarichIntegration: {
+            /** Format: uuid */
+            readonly id: string;
+            server_url: string;
+            /** Format: date-time */
+            readonly last_synced_at: string | null;
+            readonly last_sync_error: string;
+        };
+        DawarichIntegrationRequest: {
+            server_url: string;
+            api_key?: string;
+        };
         DayInsertRequest: {
             /** @description Becomes this day. Default: last. */
             position?: number | null;
@@ -5122,6 +5271,8 @@ export interface components {
             pending_invite_count: number;
             /** @description Comments in your inbox you have not seen. */
             unread_comment_count: number;
+            /** @description Dawarich stops waiting for a place choice. */
+            dawarich_review_count: number;
             /** @description The billing state. Self-hosted servers always grant access, whatever it says. */
             subscription: components["schemas"]["Subscription"];
             /** @description False when a hosted server requires a subscription this account does not have. Most endpoints then answer 402. */
@@ -5310,6 +5461,10 @@ export interface components {
             };
             /** @description `{exists}` */
             endurain: {
+                [key: string]: unknown;
+            };
+            /** @description `{exists}` */
+            dawarich: {
                 [key: string]: unknown;
             };
         };
@@ -6082,6 +6237,10 @@ export interface components {
             default_currency?: components["schemas"]["DefaultCurrencyEnum"];
             date_format?: components["schemas"]["DateFormatEnum"];
             map_style?: components["schemas"]["MapStyleEnum"];
+        };
+        PatchedDawarichIntegrationRequest: {
+            server_url?: string;
+            api_key?: string;
         };
         PatchedImmichIntegrationRequest: {
             /** @description Your Immich address, e.g. `https://photos.example.com`. `/api` is found. */
@@ -14258,6 +14417,476 @@ export interface operations {
             };
         };
     };
+    integrations_dawarich_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DawarichIntegration"];
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You have not connected Dawarich (`dawarich.not_connected`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    integrations_dawarich_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DawarichIntegrationRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DawarichIntegrationRequest"];
+                "multipart/form-data": components["schemas"]["DawarichIntegrationRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DawarichIntegration"];
+                };
+            };
+            /** @description The server could not be reached with these details (`dawarich.connection_failed`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Already connected. Use PATCH. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    integrations_dawarich_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You have not connected Dawarich (`dawarich.not_connected`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    integrations_dawarich_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDawarichIntegrationRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDawarichIntegrationRequest"];
+                "multipart/form-data": components["schemas"]["PatchedDawarichIntegrationRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DawarichIntegration"];
+                };
+            };
+            /** @description The server could not be reached with these details (`dawarich.connection_failed`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You have not connected Dawarich (`dawarich.not_connected`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dawarich_stops: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending stops, each with nearby candidates and the preselected candidate key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You have not connected Dawarich (`dawarich.not_connected`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Dawarich failed (`dawarich.upstream_error`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dawarich_stop_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The detected stop id. */
+                stop_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidates near the stop, or search matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The resource does not exist, or you cannot see it (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    dawarich_stop_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The detected stop id. */
+                stop_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DawarichConfirmRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DawarichConfirmRequest"];
+                "multipart/form-data": components["schemas"]["DawarichConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description The confirmed stop, its place and visit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description The request was not valid. `fields` lists the problems for each input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The resource does not exist, or you cannot see it (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    dawarich_confirm_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DawarichIntegrationRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DawarichIntegrationRequest"];
+                "multipart/form-data": components["schemas"]["DawarichIntegrationRequest"];
+            };
+        };
+        responses: {
+            /** @description How many stops were confirmed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description The request was not valid. `fields` lists the problems for each input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    dawarich_sync_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DawarichIntegrationRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DawarichIntegrationRequest"];
+                "multipart/form-data": components["schemas"]["DawarichIntegrationRequest"];
+            };
+        };
+        responses: {
+            /** @description What the sync read and queued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description The request was not valid. `fields` lists the problems for each input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You have not connected Dawarich (`dawarich.not_connected`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Dawarich failed (`dawarich.upstream_error`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     integrations_endurain_retrieve: {
         parameters: {
             query?: never;
@@ -17810,6 +18439,8 @@ export interface operations {
             query: {
                 /** @description Language for names and text, e.g. `de`. Defaults to the signed-in user's interface language (`X-AdventureLog-Locale`, then `Accept-Language`). */
                 lang?: string;
+                /** @description Where the map is, as `lat,lon`. Local dataset results answer only within 50 km of it and are ranked by distance from it; outside that range the map providers answer. */
+                near?: string;
                 /** @description What to look for: a name or address, or `lat,lon` to find what is at a point. */
                 q: string;
             };
