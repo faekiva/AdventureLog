@@ -9,6 +9,8 @@
 		formatDuration,
 		formatStopDate,
 		formatStopTime,
+		nextSelection,
+		stopsNear,
 		visitBadge,
 		type DawarichCandidate,
 		type DawarichStop
@@ -90,11 +92,7 @@
 			}
 			lists[stopId] = data.candidates ?? [];
 			if (!q) {
-				const current = selected[stopId];
-				if (!current || !lists[stopId].some((c) => c.key === current.key)) {
-					selected[stopId] =
-						lists[stopId].find((c) => c.key === data.preselected_key) ?? current ?? null;
-				}
+				selected[stopId] = nextSelection(selected[stopId], lists[stopId], data.preselected_key);
 			}
 		} catch {
 			addToast('error', 'Could not load candidates.');
@@ -134,6 +132,18 @@
 			if (res.ok) {
 				addToast('success', successMessage);
 				removeStop(stop.id);
+				// A place was just attached to a visit, so the stops near it see a new
+				// candidate (and a new visit count). Refresh keeps what the user already
+				// typed or picked for those stops.
+				if (
+					payload.choice === 'location' ||
+					payload.choice === 'local' ||
+					payload.choice === 'new'
+				) {
+					for (const other of stopsNear(stops, stop)) {
+						await refreshCandidates(other.id);
+					}
+				}
 				return true;
 			} else if (res.status === 409 && data.code === 'duplicate_location' && data.duplicate) {
 				duplicates[stop.id] = {

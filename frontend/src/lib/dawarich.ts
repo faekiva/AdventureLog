@@ -97,3 +97,39 @@ export function candidateChoice(candidate: DawarichCandidate): Record<string, st
 	}
 	return { choice: 'local', place_id: candidate.id };
 }
+
+export function distanceM(
+	a: { latitude: number; longitude: number },
+	b: { latitude: number; longitude: number }
+): number {
+	const phi1 = (a.latitude * Math.PI) / 180;
+	const phi2 = (b.latitude * Math.PI) / 180;
+	const dPhi = ((b.latitude - a.latitude) * Math.PI) / 180;
+	const dLambda = ((b.longitude - a.longitude) * Math.PI) / 180;
+	const h = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
+	return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+/** The other pending stops a confirm at `stop` could have changed the candidates of. */
+export function stopsNear(
+	stops: DawarichStop[],
+	stop: DawarichStop,
+	radiusM = 400
+): DawarichStop[] {
+	return stops.filter((other) => other.id !== stop.id && distanceM(other, stop) <= radiusM);
+}
+
+/**
+ * The selection a stop should show after its candidates were refreshed: a choice
+ * the user already made is kept when it is still offered, otherwise the new
+ * preselected guess (the place just confirmed elsewhere now counts as visited),
+ * otherwise whatever they had picked stays put.
+ */
+export function nextSelection(
+	current: DawarichCandidate | null,
+	candidates: DawarichCandidate[],
+	preselectedKey: string | null
+): DawarichCandidate | null {
+	if (current && candidates.some((c) => c.key === current.key)) return current;
+	return candidates.find((c) => c.key === preselectedKey) ?? current ?? null;
+}

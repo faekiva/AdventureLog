@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
 	candidateChoice,
+	distanceM,
 	formatDistance,
 	formatDuration,
 	formatStopDate,
 	formatStopTime,
+	nextSelection,
+	stopsNear,
 	visitBadge,
-	type DawarichCandidate
+	type DawarichCandidate,
+	type DawarichStop
 } from './dawarich';
 
 const candidate: DawarichCandidate = {
@@ -55,5 +59,58 @@ describe('Dawarich picker helpers', () => {
 			choice: 'local',
 			place_id: 'p1'
 		});
+	});
+});
+
+describe('refresh after a confirm', () => {
+	const stop = (id: string, metersNorth = 0): DawarichStop => ({
+		id,
+		start_at: '2026-12-01T15:00:00Z',
+		end_at: '2026-12-01T16:00:00Z',
+		date: '2026-12-01',
+		duration_seconds: 3600,
+		latitude: 41.8826 + metersNorth / 111320,
+		longitude: -87.6226,
+		radius_m: 250,
+		candidates: [],
+		preselected_key: null,
+		status: 'pending'
+	});
+
+	it('measures the distance between two points', () => {
+		const here = { latitude: 41.8826, longitude: -87.6226 };
+		expect(distanceM(here, here)).toBeCloseTo(0, 6);
+		// 0.001° of latitude at Chicago's latitude is about 111.19 m
+		expect(distanceM(here, { latitude: 41.8836, longitude: -87.6226 })).toBeCloseTo(111.19, 1);
+	});
+
+	it('picks the stops near a confirmed one, not the confirmed stop itself', () => {
+		const confirmed = stop('confirmed');
+		const near = stop('near', 100);
+		const far = stop('far', 2000);
+
+		expect(stopsNear([confirmed, near, far], confirmed)).toEqual([near]);
+	});
+
+	it('keeps a choice that is still offered after the refresh', () => {
+		const current = { ...candidate, key: 'location:kept' };
+		const refreshed = [current, { ...candidate, key: 'location:new' }];
+
+		expect(nextSelection(current, refreshed, 'location:new')?.key).toBe('location:kept');
+	});
+
+	it('falls back to the new preselected guess when the choice is gone', () => {
+		const current = { ...candidate, key: 'location:gone' };
+		const guess = { ...candidate, key: 'location:new', visit_count: 1 };
+		const refreshed = [guess];
+
+		expect(nextSelection(current, refreshed, 'location:new')?.key).toBe('location:new');
+	});
+
+	it('keeps the previous choice when there is no new guess', () => {
+		const current = { ...candidate, key: 'location:gone' };
+
+		expect(nextSelection(current, [], null)?.key).toBe('location:gone');
+		expect(nextSelection(null, [], null)).toBeNull();
 	});
 });
