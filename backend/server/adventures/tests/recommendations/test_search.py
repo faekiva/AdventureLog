@@ -69,7 +69,7 @@ class ProviderSelectionTests(SimpleTestCase):
         google.return_value = ProviderResult(error='boom')
         osm.return_value = ProviderResult(error='down')
         with self.assertRaises(ServiceError) as ctx:
-            self.run_search()
+            self.run_search(sources='osm')
         self.assertEqual(ctx.exception.status, 503)
 
     @patch(OSM)
@@ -131,3 +131,58 @@ class OverpassQueryTests(SimpleTestCase):
 
     def test_radius_is_capped(self):
         self.assertIn('around:10000,', build_overpass_query(get_category('food'), 1, 1, 50000))
+
+
+
+LOCAL_NEARBY = 'adventures.services.recommendations.search.local_source.nearby'
+
+
+@override_settings(LOCAL_PLACES_ENABLED=True, GOOGLE_MAPS_API_KEY='key')
+class LocalPlacesCoverageTests(SimpleTestCase):
+    """Given LOCAL_PLACES_ENABLED, when the table has nothing near the point, then Overpass answers."""
+
+    def run_search(self, sources='both'):
+        return get_recommendations(48.0, 2.0, 5000, 'food', sources=sources)
+
+    @patch(LOCAL_NEARBY)
+    @patch(OSM)
+    @patch(GOOGLE)
+    def test_a_covered_point_is_answered_by_the_table(self, google, osm, local_nearby):
+        google.return_value = ProviderResult(data=[g_place(1)])
+        local_nearby.return_value = [{'id': 'local:1', 'name': 'Local Diner', 'latitude': 48.0,
+                                      'longitude': 2.0, 'source': 'local'}]
+
+        result = self.run_search()
+
+        local_nearby.assert_called_once()
+        osm.assert_not_called()
+        self.assertEqual(result['warnings'], [])
+        self.assertEqual(result['sources_used']['osm'], 1)
+
+    @patch(LOCAL_NEARBY)
+    @patch(OSM)
+    @patch(GOOGLE)
+    def test_an_uncovered_point_falls_back_to_overpass(self, google, osm, local_nearby):
+        google.return_value = ProviderResult(data=[])
+        osm.return_value = ProviderResult(data=OSM_DATA)
+        local_nearby.return_value = []
+
+        result = self.run_search()
+
+        local_nearby.assert_called_once()
+        osm.assert_called_once()
+        self.assertEqual(result['count'], 1)
+        self.assertEqual([r['name'] for r in result['results']], ['OSM Diner'])
+        self.assertIn('Local places: nothing nearby in this category.', result['warnings'])
+
+    @patch(LOCAL_NEARBY)
+    @patch(OSM)
+    @patch(GOOGLE)
+    def test_an_uncovered_point_with_overpass_down_still_reports_the_upstream_error(self, google, osm, local_nearby):
+        google.return_value = ProviderResult(data=[])
+        local_nearby.return_value = []
+        osm.return_value = ProviderResult(error='overpass 502')
+
+        with self.assertRaises(ServiceError) as ctx:
+            self.run_search(sources='osm')
+        self.assertEqual(ctx.exception.status, 503)

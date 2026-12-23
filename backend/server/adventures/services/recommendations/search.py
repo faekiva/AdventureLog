@@ -80,8 +80,10 @@ def get_recommendations(
             # The server's own places table replaces Overpass: no public mirrors, no timeout.
             osm_results = local_source.nearby(lat, lon, min(radius, MAX_OVERPASS_RADIUS_M), category_key, limit=limit)
             if not osm_results:
+                # Outside the dataset's coverage: the upstream provider path answers as it would
+                # with the table switched off.
                 warnings.append('Local places: nothing nearby in this category.')
-        else:
+        if not local_enabled or not osm_results:
             query = build_overpass_query(spec, origin[0], origin[1], radius)
             # As a top-up, never let a slow public mirror hold up results Google already gave (5 s total budget).
             osm_payload = osm_reco_provider.execute_overpass_query(
