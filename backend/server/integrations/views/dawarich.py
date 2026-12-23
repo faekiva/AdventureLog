@@ -16,6 +16,7 @@ from integrations.services.dawarich import (
     CHOICES,
     DawarichClient,
     StopConfirmError,
+    StopDuplicateError,
     candidates_response,
     clamp_radius,
     confirm_all_preselected,
@@ -38,6 +39,10 @@ class DawarichConfirmSerializer(serializers.Serializer):
     location_id = serializers.UUIDField(required=False, help_text='For `location`: the existing place.')
     place_id = serializers.CharField(required=False, help_text='For `local`: the LocalPlace id.')
     name = serializers.CharField(required=False, help_text='For `new`: the place name at the stop.')
+    create_anyway = serializers.BooleanField(
+        required=False, default=False,
+        help_text='For `new`: create the place even when a similar one exists nearby.',
+    )
     radius_m = serializers.FloatField(required=False, min_value=1, max_value=5000,
                                       help_text='For `ignore`: how wide the ignored spot is.')
     timezone = serializers.CharField(required=False, help_text='Defaults to America/Chicago.')
@@ -208,6 +213,16 @@ class DawarichViewSet(viewsets.GenericViewSet):
                 name=data.get('name'),
                 radius_m=data.get('radius_m'),
                 timezone=data.get('timezone'),
+                create_anyway=data.get('create_anyway', False),
+            )
+        except StopDuplicateError as exc:
+            return Response(
+                {
+                    'detail': exc.message,
+                    'code': 'duplicate_location',
+                    'duplicate': exc.duplicate.to_dict(),
+                },
+                status=status.HTTP_409_CONFLICT,
             )
         except StopConfirmError as exc:
             raise APIError(exc.message, code=exc.code, status=exc.status)

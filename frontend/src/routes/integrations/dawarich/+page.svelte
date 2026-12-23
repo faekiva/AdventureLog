@@ -31,7 +31,14 @@
 	let queries = $state<Record<string, string>>({});
 	let newNames = $state<Record<string, string>>({});
 	let ignoreRadii = $state<Record<string, number>>({});
+	let duplicates = $state<Record<string, DuplicateOffer>>({});
 	let searchTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+
+	type DuplicateOffer = {
+		id: string;
+		name: string;
+		distance_m: number | null;
+	};
 
 	function applyStop(stop: DawarichStop) {
 		lists[stop.id] = stop.candidates;
@@ -39,6 +46,7 @@
 		queries[stop.id] = '';
 		ignoreRadii[stop.id] = 100;
 		newNames[stop.id] = '';
+		delete duplicates[stop.id];
 		selected[stop.id] = stop.candidates.find((c) => c.key === stop.preselected_key) ?? null;
 	}
 
@@ -110,7 +118,11 @@
 		stops = stops.filter((s) => s.id !== stopId);
 	}
 
-	async function postConfirm(stop: DawarichStop, payload: Record<string, unknown>, successMessage: string) {
+	async function postConfirm(
+		stop: DawarichStop,
+		payload: Record<string, unknown>,
+		successMessage: string
+	): Promise<boolean> {
 		busyId = stop.id;
 		try {
 			const res = await fetch(`/api/integrations/dawarich/stops/${stop.id}/confirm/`, {
@@ -122,6 +134,13 @@
 			if (res.ok) {
 				addToast('success', successMessage);
 				removeStop(stop.id);
+				return true;
+			} else if (res.status === 409 && data.code === 'duplicate_location' && data.duplicate) {
+				duplicates[stop.id] = {
+					id: data.duplicate.id,
+					name: data.duplicate.name,
+					distance_m: data.duplicate.distance_m ?? null
+				};
 			} else {
 				addToast('error', apiErrorMessage(data, 'Could not confirm this stop.'));
 			}
@@ -130,6 +149,7 @@
 		} finally {
 			busyId = null;
 		}
+		return false;
 	}
 
 	function confirmSelected(stop: DawarichStop) {
@@ -142,6 +162,22 @@
 		const name = (newNames[stop.id] || '').trim();
 		if (!name) return;
 		postConfirm(stop, { choice: 'new', name }, `Created new place “${name}”`);
+	}
+
+	function createAnyway(stop: DawarichStop) {
+		const name = (newNames[stop.id] || '').trim();
+		if (!name) return;
+		delete duplicates[stop.id];
+		postConfirm(stop, { choice: 'new', name, create_anyway: true }, `Created new place “${name}”`);
+	}
+
+	function useDuplicate(stop: DawarichStop, duplicate: DuplicateOffer) {
+		delete duplicates[stop.id];
+		postConfirm(
+			stop,
+			{ choice: 'location', location_id: duplicate.id },
+			`Saved visit at ${duplicate.name}`
+		);
 	}
 
 	function skipStop(stop: DawarichStop) {
@@ -177,7 +213,6 @@
 			confirmingAll = false;
 		}
 	}
-
 
 	async function syncNow() {
 		syncing = true;
@@ -233,7 +268,12 @@
 			<button type="button" class="btn btn-outline btn-sm" onclick={loadStops} disabled={loading}>
 				Refresh
 			</button>
-			<button type="button" class="btn btn-secondary btn-sm" onclick={syncNow} disabled={syncing || loading}>
+			<button
+				type="button"
+				class="btn btn-secondary btn-sm"
+				onclick={syncNow}
+				disabled={syncing || loading}
+			>
 				{syncing ? 'Syncing…' : 'Sync now'}
 			</button>
 			{#if stops.length > 0}
@@ -273,7 +313,9 @@
 	{:else if !error && stops.length === 0}
 		<div class="rounded-2xl border border-base-300 bg-base-100 p-8 text-center">
 			<p class="text-lg font-medium">No stops to review</p>
-			<p class="text-base-content/70">New stops will appear here after Dawarich records more points.</p>
+			<p class="text-base-content/70">
+				New stops will appear here after Dawarich records more points.
+			</p>
 		</div>
 	{/if}
 
@@ -281,7 +323,9 @@
 		{#each stops as stop (stop.id)}
 			{@const candidates = lists[stop.id] ?? stop.candidates}
 			<article class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
-				<header class="flex flex-wrap items-baseline justify-between gap-2 border-b border-base-200 pb-3">
+				<header
+					class="flex flex-wrap items-baseline justify-between gap-2 border-b border-base-200 pb-3"
+				>
 					<div>
 						<h2 class="text-lg font-semibold">{formatStopDate(stop.date)}</h2>
 						<p class="text-sm text-base-content/70">
@@ -358,10 +402,13 @@
 													<span class="badge badge-info badge-xs">{visitBadge(candidate)}</span>
 												{/if}
 											</span>
-											<span class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-base-content/70">
+											<span
+												class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-base-content/70"
+											>
 												<span>{formatDistance(candidate.distance_m)}</span>
 												{#if candidate.category}<span>· {candidate.category}</span>{/if}
-												{#if candidate.address}<span class="truncate">· {candidate.address}</span>{/if}
+												{#if candidate.address}<span class="truncate">· {candidate.address}</span
+													>{/if}
 											</span>
 										</span>
 									</button>
@@ -410,6 +457,34 @@
 							</button>
 						</div>
 
+						{#if duplicates[stop.id]}
+							{@const duplicate = duplicates[stop.id]}
+							<div class="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
+								<p>
+									You already have <span class="font-medium">{duplicate.name}</span>
+									{#if duplicate.distance_m !== null}· {formatDistance(duplicate.distance_m)} away{/if}
+								</p>
+								<div class="mt-2 flex flex-wrap gap-2">
+									<button
+										type="button"
+										class="btn btn-primary btn-sm"
+										onclick={() => useDuplicate(stop, duplicate)}
+										disabled={busyId === stop.id}
+									>
+										Use this place
+									</button>
+									<button
+										type="button"
+										class="btn btn-ghost btn-sm"
+										onclick={() => createAnyway(stop)}
+										disabled={busyId === stop.id}
+									>
+										Create a new one anyway
+									</button>
+								</div>
+							</div>
+						{/if}
+
 						<div class="flex flex-wrap items-center gap-2 text-sm">
 							<span class="text-base-content/70">Always ignore this spot within</span>
 							<input
@@ -436,7 +511,7 @@
 						<StopMap
 							latitude={stop.latitude}
 							longitude={stop.longitude}
-							candidates={candidates}
+							{candidates}
 							selectedKey={selected[stop.id]?.key ?? null}
 						/>
 					</div>

@@ -15,6 +15,7 @@ from .confirm import (
     CHOICE_SKIP,
     ConfirmResult,
     StopConfirmError,
+    StopDuplicateError,
     confirm_stop,
     create_location_via_quick_add,
 )
@@ -54,7 +55,7 @@ from .stops import (
 __all__ = [
     'CHOICES', 'CHOICE_IGNORE', 'CHOICE_LOCAL', 'CHOICE_LOCATION', 'CHOICE_NEW', 'CHOICE_SKIP',
     'CLUSTER_MIN_DURATION_S', 'CLUSTER_RADIUS_M', 'ConfirmResult', 'DEFAULT_RADIUS_M',
-    'DawarichClient', 'GAP_MAX_DISTANCE_M', 'GAP_MIN_DURATION_S', 'StopConfirmError',
+    'DawarichClient', 'GAP_MAX_DISTANCE_M', 'GAP_MIN_DURATION_S', 'StopConfirmError', 'StopDuplicateError',
     'TrackPoint', 'VISITED_GUESS_RADIUS_M', 'WIDENED_RADIUS_M', 'candidates_response',
     'clamp_radius', 'confirm_all_preselected', 'confirm_stop', 'create_location_via_quick_add',
     'detect_stops', 'distance_m', 'find_existing_location_for_place', 'list_pending_stops',

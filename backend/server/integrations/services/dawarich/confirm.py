@@ -11,6 +11,12 @@ from django.db import transaction
 from adventures.models import LocalPlace, Location, Visit
 from adventures.serializers import LocationSerializer
 from adventures.services.geocoding.assignment import apply_reverse_geocode_result
+from adventures.services.locations.matching import (
+    NEAR_METERS,
+    find_duplicate_locations,
+    name_similarity,
+    token_containment,
+)
 from adventures.services.quick_add import prepare_location_quick_add
 from core.errors import ServiceError
 from integrations.models import DawarichIgnoredSpot, DawarichStop
@@ -33,6 +39,14 @@ class StopConfirmError(ServiceError):
     def __init__(self, message, status_code=400):
         super().__init__(message, code=self._CODES.get(status_code, 'invalid'), status=status_code)
         self.status_code = status_code
+
+
+class StopDuplicateError(StopConfirmError):
+    """Creating a new place at a stop found one the user already has right there."""
+
+    def __init__(self, duplicate):
+        super().__init__('A place like this already exists nearby.', 409)
+        self.duplicate = duplicate
 
 
 @dataclass
@@ -78,6 +92,27 @@ def _quick_add_payload_for_local_place(place: LocalPlace) -> dict:
     return payload
 
 
+def find_creation_duplicate(user, *, name: str, latitude: float, longitude: float):
+    """
+    The user's own place that a "new place" at this stop would duplicate, if any.
+
+    ``find_duplicate_locations`` matches anything within 150 m whatever its name,
+    which is too eager when the user has typed a name for a new place (two different
+    businesses share a block): here the name has to agree as well. Only a near match
+    is offered — the same name further away is a different branch, not a duplicate.
+    """
+    for match in find_duplicate_locations(user, name=name, latitude=latitude, longitude=longitude):
+        if match.distance_meters is None or match.distance_meters > NEAR_METERS:
+            continue
+        similarity = max(
+            name_similarity(name, match.location.name),
+            token_containment(name, match.location.name),
+        )
+        if similarity >= 0.7:
+            return match
+    return None
+
+
 def _visit_for_stop(user, stop: DawarichStop, location: Location, timezone: str | None) -> Visit:
     return Visit.objects.create(
         location=location,
@@ -97,6 +132,7 @@ def confirm_stop(
     name: str | None = None,
     radius_m=None,
     timezone: str | None = None,
+    create_anyway: bool = False,
 ) -> ConfirmResult:
     """Apply the user's choice to a stop. Repeating the call never creates a second visit."""
     if choice not in CHOICES:
@@ -153,6 +189,12 @@ def confirm_stop(
             clean_name = (name or '').strip()
             if not clean_name:
                 raise StopConfirmError('A name is required for a new place.')
+            if not create_anyway:
+                duplicate = find_creation_duplicate(
+                    user, name=clean_name, latitude=locked.latitude, longitude=locked.longitude
+                )
+                if duplicate is not None:
+                    raise StopDuplicateError(duplicate)
             location = create_location_via_quick_add(user, {
                 'name': clean_name,
                 'latitude': locked.latitude,
