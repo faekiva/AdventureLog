@@ -18,16 +18,28 @@ from adventures.models import LocalPlace
 MAX_NEARBY_SCAN = 4000
 EARTH_RADIUS_M = 6371000.0
 
+APOSTROPHES = "'\u2019\u02bc\uff07`"
+
 
 def enabled() -> bool:
     return bool(getattr(settings, 'LOCAL_PLACES_ENABLED', False))
 
 
+def _is_word_char(ch: str) -> bool:
+    return unicodedata.category(ch)[0] in ('L', 'N')
+
+
 def normalize_query(text: str) -> str:
-    # must agree with build_merge.py norm(): apostrophes are deleted, so "Ila's" == "Ila’s" == "ilas"
-    s = unicodedata.normalize('NFKD', (text or '').replace('\u2019', "'")).encode('ascii', 'ignore').decode().lower()
-    s = re.sub(r"['`]", '', s)
-    s = re.sub(r'[^a-z0-9 ]', ' ', s)
+    """The dataset's normalization, identical to the pipeline's ``norm_text()``.
+
+    NFKD, drop Latin combining marks only (so Japanese voicing marks survive), NFKC, casefold,
+    delete apostrophes, everything that is not a letter or number becomes a space, collapse.
+    """
+    s = unicodedata.normalize('NFKD', text or '')
+    s = ''.join(ch for ch in s if not ('\u0300' <= ch <= '\u036f'))
+    s = unicodedata.normalize('NFKC', s).casefold()
+    s = ''.join(ch for ch in s if ch not in APOSTROPHES)
+    s = ''.join(ch if _is_word_char(ch) else ' ' for ch in s)
     return re.sub(r'\s+', ' ', s).strip()
 
 
