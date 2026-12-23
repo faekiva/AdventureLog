@@ -210,6 +210,7 @@
 			price: locationToEdit?.price ?? null,
 			price_currency: locationToEdit?.price_currency ?? null,
 			is_public: locationToEdit?.is_public ?? false,
+			is_daily_place: locationToEdit?.is_daily_place ?? false,
 			latitude: locationToEdit?.latitude ?? NaN,
 			longitude: locationToEdit?.longitude ?? NaN,
 			location: locationToEdit?.location || null,

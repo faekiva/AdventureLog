@@ -41,6 +41,7 @@
 	import TextBoxOutline from '~icons/mdi/text-box-outline';
 	import Hiking from '~icons/mdi/hiking';
 	import CalendarCheck from '~icons/mdi/calendar-check-outline';
+	import CalendarSync from '~icons/mdi/calendar-sync';
 	import MapMarker from '~icons/mdi/map-marker';
 	import MapOutline from '~icons/mdi/map-outline';
 	import ImageMultiple from '~icons/mdi/image-multiple-outline';
@@ -503,6 +504,12 @@
 					<Hiking class="h-3.5 w-3.5" />
 					{adventure.trails.length}
 					{adventure.trails.length === 1 ? $t('adventures.trail') : $t('adventures.trails')}
+				</span>
+			{/if}
+			{#if adventure?.is_daily_place}
+				<span class="badge badge-secondary gap-1">
+					<CalendarSync class="h-3.5 w-3.5" />
+					Daily place
 				</span>
 			{/if}
 			<DetailVisibilityBadge isPublic={Boolean(adventure?.is_public)} />

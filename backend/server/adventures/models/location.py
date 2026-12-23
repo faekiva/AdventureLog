@@ -80,6 +80,10 @@ class Location(models.Model):
     price = MoneyField(max_digits=12, decimal_places=2, default_currency='USD', null=True, blank=True)
     link = models.URLField(blank=True, null=True, max_length=2083)
     is_public = models.BooleanField(default=False)
+    is_daily_place = models.BooleanField(
+        default=False,
+        help_text='Presence here on one local day becomes a single visit, created automatically.',
+    )
     coordinates = gis_models.PointField(srid=4326, null=True, blank=True)
     city = models.ForeignKey(City, on_delete=models.SET_NULL, blank=True, null=True)
     region = models.ForeignKey(Region, on_delete=models.SET_NULL, blank=True, null=True)

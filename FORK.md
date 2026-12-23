@@ -35,6 +35,7 @@ One line per commit on top of the base tag, bottom-up:
 | `integrations: offer the existing place when a new one would duplicate it` | confirming a Dawarich stop with `new` returns 409 `duplicate_location` when an own place within 150 m has a ≥0.7 similar name, with `create_anyway` to override; the review page offers “Use this place” or “Create a new one anyway” |
 | `dawarich: refresh the nearby stops after a confirm` | the review page re-fetches candidates for pending stops within 400 m of a confirmed one, keeping the user's in-progress choice, typed name and search; `nextSelection`/`stopsNear` live in `lib/dawarich.ts` with unit tests |
 | `dawarich: use fix accuracy in stop detection` | a point's reported accuracy (up to 150 m) widens cluster, gap-stop and merge reach, so noisy indoor fixes ~100 m off in a large building still make one stop; tests in `integrations/tests/dawarich/test_stop_detection.py` |
+| `places: mark a place as a daily place` | `Location.is_daily_place` (migration `0094_location_is_daily_place`; owner-only) with a Daily place toggle in the place editor and a badge on the place page; the Dawarich import turns all presence at such a place on one local day into one automatic visit |
 
 `scripts/sync-fork-upstream.mjs`, `scripts/run-sync-fork-upstream.mjs`, `scripts/tests/`,
 `AGENTS.md`, this file and `.github/workflows/fork-*.yml` are fork infrastructure (see `AGENTS.md`

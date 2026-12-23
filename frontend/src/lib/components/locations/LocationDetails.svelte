@@ -33,6 +33,7 @@
 		price: number | null;
 		price_currency: string | null;
 		is_public: boolean;
+		is_daily_place: boolean;
 		link: string;
 		description: string;
 		latitude: number | null;
@@ -47,6 +48,7 @@
 		price: null,
 		price_currency: DEFAULT_CURRENCY,
 		is_public: false,
+		is_daily_place: false,
 		link: '',
 		description: '',
 		latitude: null,
@@ -235,6 +237,9 @@
 			}
 
 			if (location.is_public === false) location.is_public = initialLocation.is_public || false;
+			if (location.is_daily_place === false) {
+				location.is_daily_place = initialLocation.is_daily_place || false;
+			}
 
 			// Set category
 			if (!location.category || !location.category.id) {
@@ -411,6 +416,27 @@
 										>
 										<p class="field-hint">
 											{$t('adventures.public_location_profile_hint')}
+										</p>
+									</span>
+								</label>
+							</div>
+						{/if}
+
+						<!-- Daily place Toggle -->
+						{#if !ownerUser || (user && user.uuid == ownerUser.uuid)}
+							<div class="flex flex-col">
+								<label class="field-toggle" for="is_daily_place">
+									<input
+										type="checkbox"
+										class="toggle toggle-primary"
+										id="is_daily_place"
+										bind:checked={location.is_daily_place}
+									/>
+									<span>
+										<span class="font-semibold text-base-content">Daily place</span>
+										<p class="field-hint">
+											From Dawarich: one visit per local day here, from first arrival to last
+											departure, created automatically. Other places still come up for review.
 										</p>
 									</span>
 								</label>

@@ -13,6 +13,7 @@ export function createEmptyLocation(): Location {
 		price: null,
 		price_currency: null,
 		is_public: false,
+		is_daily_place: false,
 		latitude: NaN,
 		longitude: NaN,
 		location: null,

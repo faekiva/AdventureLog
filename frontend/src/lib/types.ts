@@ -232,6 +232,7 @@ export type Location = {
 	latitude: number | null;
 	longitude: number | null;
 	is_public: boolean;
+	is_daily_place?: boolean;
 	created_at?: string | null;
 	updated_at?: string | null;
 	is_visited?: boolean;

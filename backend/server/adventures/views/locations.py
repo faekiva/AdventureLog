@@ -72,7 +72,7 @@ logger = logging.getLogger(__name__)
 # Fields of a place record that only its owner changes. They appear in every
 # collection the place is linked to, so a collaborator edit would leak across trips.
 OWNER_ONLY_LOCATION_FIELDS = (
-    'name', 'description', 'category', 'is_public', 'location',
+    'name', 'description', 'category', 'is_public', 'is_daily_place', 'location',
     'latitude', 'longitude', 'coordinates',
 )
 
