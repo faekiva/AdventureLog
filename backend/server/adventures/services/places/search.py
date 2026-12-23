@@ -10,6 +10,9 @@ from adventures.providers.places.osm import search_places as osm_search
 from adventures.services.places import local_source
 from adventures.services.places.photos import proxy_photo_url
 
+# Half-size of the Nominatim bias box around the map centre, in degrees of latitude (~80 km).
+NEAR_VIEWBOX_DEGREES = 0.75
+
 
 @dataclass
 class PlaceSearchResult:
@@ -304,6 +307,17 @@ def parse_near(value: Any) -> Optional[Tuple[float, float]]:
     return lat, lon
 
 
+def near_viewbox(near: Optional[Tuple[float, float]]) -> Optional[str]:
+    """A Nominatim `left,top,right,bottom` bias around the map centre: the fallback answers for
+    the view the user is looking at rather than the other side of the world."""
+    if not near:
+        return None
+    lat, lon = near
+    dlat = NEAR_VIEWBOX_DEGREES
+    dlon = NEAR_VIEWBOX_DEGREES / max(0.2, math.cos(math.radians(lat)))
+    return f"{lon - dlon:.4f},{lat + dlat:.4f},{lon + dlon:.4f},{lat - dlat:.4f}"
+
+
 def search_places(
     query: str,
     max_results: int = 20,
@@ -354,7 +368,12 @@ def search_places(
 
     if google_results is None or _should_compare_osm(normalized_query, google_results):
         providers_attempted.append("osm")
-        osm_payload = osm_search(normalized_query, limit=max_results, language=language)
+        viewbox = near_viewbox(near)
+        osm_payload = (
+            osm_search(normalized_query, limit=max_results, language=language, viewbox=viewbox)
+            if viewbox
+            else osm_search(normalized_query, limit=max_results, language=language)
+        )
         if osm_payload.error:
             osm_error = osm_payload.error
         else:

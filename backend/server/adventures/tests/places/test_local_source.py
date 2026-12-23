@@ -12,7 +12,11 @@ from adventures.services.places.local_source import (
     normalize_query,
     search_places,
 )
-from adventures.services.places.search import parse_near, search_places as provider_search_places
+from adventures.services.places.search import (
+    near_viewbox,
+    parse_near,
+    search_places as provider_search_places,
+)
 from core.results import ProviderResult
 
 CHICAGO = (41.8781, -87.6298)
@@ -188,6 +192,14 @@ class ProviderFallthroughTests(TestCase):
         self.assertEqual(selection.provider_used, 'osm')
         self.assertEqual(selection.providers_attempted, ['local', 'osm'])
         self.assertEqual([r['name'] for r in selection.results], ['Uniqlo 渋谷'])
+        # And Nominatim is biased to the map the user is looking at
+        viewbox = osm.call_args.kwargs['viewbox']
+        left, top, right, bottom = (float(part) for part in viewbox.split(','))
+        self.assertLess(left, TOKYO[1])
+        self.assertGreater(right, TOKYO[1])
+        self.assertGreater(top, TOKYO[0])
+        self.assertLess(bottom, TOKYO[0])
+        self.assertLess(top - TOKYO[0], 1.0)
 
     @patch('adventures.services.places.search.osm_search')
     def test_a_point_in_chicago_is_answered_locally(self, osm):
@@ -213,6 +225,20 @@ class ProviderFallthroughTests(TestCase):
 
         self.assertEqual(selection.provider_used, 'osm')
         self.assertEqual(selection.providers_attempted, ['local', 'osm'])
+
+
+class NearViewboxTests(SimpleTestCase):
+    """Given a map centre, when the Nominatim bias is built, then it is a box around the point."""
+
+    def test_the_box_surrounds_the_point_and_widens_with_latitude(self):
+        equator = near_viewbox((0.0, 0.0)).split(',')
+        north = near_viewbox((60.0, 10.0)).split(',')
+        self.assertEqual([float(part) for part in equator], [-0.75, 0.75, 0.75, -0.75])
+        self.assertAlmostEqual(float(north[0]), 10.0 - 1.5, places=3)
+        self.assertAlmostEqual(float(north[2]), 10.0 + 1.5, places=3)
+
+    def test_no_point_is_no_bias(self):
+        self.assertIsNone(near_viewbox(None))
 
 
 class NearParamTests(SimpleTestCase):

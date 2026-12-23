@@ -20,10 +20,11 @@ def _headers(user_agent: str, language: Optional[str]) -> Dict[str, str]:
     return headers
 
 
-# Names come back in the requested language, so the language is part of the key.
+# Names come back in the requested language, so the language is part of the key; a viewbox bias
+# changes the ranking too.
 @cached_provider(
     'osm_search',
-    lambda query, limit=20, user_agent=None, language=None, **k: (query, limit, language or ''),
+    lambda query, limit=20, user_agent=None, language=None, viewbox=None, **k: (query, limit, language or '', viewbox or ''),
     OSM_CACHE_TIMEOUT,
 )
 def search_places(
@@ -31,6 +32,7 @@ def search_places(
     limit: int = 20,
     user_agent: str = "AdventureLog Server",
     language: Optional[str] = None,
+    viewbox: Optional[str] = None,
 ) -> ProviderResult[List[Dict]]:
     headers = _headers(user_agent, language)
     params = {
@@ -38,6 +40,9 @@ def search_places(
         "format": "jsonv2",
         "limit": limit,
     }
+    if viewbox:
+        # Nominatim's bias: prefer results inside `left,top,right,bottom`, without excluding others.
+        params["viewbox"] = viewbox
 
     try:
         response = requests.get(SEARCH_URL, headers=headers, params=params, timeout=(2, 5))
