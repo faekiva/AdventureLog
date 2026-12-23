@@ -8617,6 +8617,136 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: The resource does not exist, or you cannot see it (`not_found`).
+  /api/locations/{id}/merge/:
+    post:
+      operationId: locations_merge
+      description: |-
+        Moves everything that references this place (visits and their activities,
+        trails, collections, images, attachments, trip items, Dawarich stop ids) onto
+        the kept place in one transaction, fills the kept place's empty fields, and
+        deletes this place. Only the owner of both places can merge.
+      summary: Merge this place into another
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this location.
+        required: true
+      tags:
+      - Locations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationMergeRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LocationMergeRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LocationMergeRequestRequest'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Location'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+          description: The request was not valid. `fields` lists the problems for
+            each input.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The resource does not exist, or you cannot see it (`not_found`).
+  /api/locations/{id}/merge/preview/:
+    get:
+      operationId: locations_merge_preview
+      description: |-
+        What moves when this place is merged into another one you own, and which empty
+        fields of the kept place the merge would fill. Nothing is changed.
+      summary: Preview a merge
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this location.
+        required: true
+      - in: query
+        name: into
+        schema:
+          type: string
+        description: 'The place to keep: everything from this place moves into it.'
+        required: true
+      tags:
+      - Locations
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationMergePreview'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+          description: The request was not valid. `fields` lists the problems for
+            each input.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The resource does not exist, or you cannot see it (`not_found`).
   /api/locations/{id}/share-image/{aspect}/:
     get:
       operationId: locations_share_image
@@ -15125,6 +15255,11 @@ components:
           type: string
           minLength: 1
           description: 'For `new`: the place name at the stop.'
+        create_anyway:
+          type: boolean
+          default: false
+          description: 'For `new`: create the place even when a similar one exists
+            nearby.'
         radius_m:
           type: number
           format: double
@@ -16747,6 +16882,73 @@ components:
       - tags
       - updated_at
       - user
+    LocationMergePlace:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - id
+      - name
+    LocationMergePreview:
+      type: object
+      properties:
+        keep:
+          $ref: '#/components/schemas/LocationMergePlace'
+        merge:
+          $ref: '#/components/schemas/LocationMergePlace'
+        visits:
+          type: integer
+          description: Visits that move, activities included.
+        trails:
+          type: integer
+          description: Trails that move.
+        collections:
+          type: array
+          items:
+            type: string
+          description: Collections the kept place joins.
+        images:
+          type: integer
+          description: Images that move.
+        attachments:
+          type: integer
+          description: Attachments that move.
+        itinerary_items:
+          type: integer
+          description: Trip items that move.
+        dawarich_stops:
+          type: integer
+          description: Dawarich stops that move.
+        fills:
+          type: array
+          items:
+            type: string
+          description: Empty fields of the kept place the merge fills. Its own values
+            always win.
+      required:
+      - attachments
+      - collections
+      - dawarich_stops
+      - fills
+      - images
+      - itinerary_items
+      - keep
+      - merge
+      - trails
+      - visits
+    LocationMergeRequestRequest:
+      type: object
+      properties:
+        into:
+          type: string
+          format: uuid
+          description: 'The place to keep: everything from this place moves into it.'
+      required:
+      - into
     LocationQuickAddResult:
       type: object
       description: The ``images`` and ``attachments`` fields of records that carry

@@ -428,6 +428,37 @@ class LocationDuplicateRequestSerializer(serializers.Serializer):
     )
 
 
+class LocationMergePreviewQuerySerializer(serializers.Serializer):
+    into = serializers.UUIDField(help_text='The place to keep: everything from this place moves into it.')
+
+
+class LocationMergePlaceSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+
+
+class LocationMergeRequestSerializer(serializers.Serializer):
+    into = serializers.UUIDField(help_text='The place to keep: everything from this place moves into it.')
+
+
+class LocationMergePreviewSerializer(serializers.Serializer):
+    keep = LocationMergePlaceSerializer()
+    merge = LocationMergePlaceSerializer()
+    visits = serializers.IntegerField(help_text='Visits that move, activities included.')
+    trails = serializers.IntegerField(help_text='Trails that move.')
+    collections = serializers.ListField(
+        child=serializers.CharField(), help_text='Collections the kept place joins.'
+    )
+    images = serializers.IntegerField(help_text='Images that move.')
+    attachments = serializers.IntegerField(help_text='Attachments that move.')
+    itinerary_items = serializers.IntegerField(help_text='Trip items that move.')
+    dawarich_stops = serializers.IntegerField(help_text='Dawarich stops that move.')
+    fills = serializers.ListField(
+        child=serializers.CharField(),
+        help_text='Empty fields of the kept place the merge fills. Its own values always win.',
+    )
+
+
 class DuplicateCheckSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, allow_blank=True, default='')
     latitude = serializers.FloatField(required=False, allow_null=True, min_value=-90, max_value=90)

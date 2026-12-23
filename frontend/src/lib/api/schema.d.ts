@@ -2513,6 +2513,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locations/{id}/merge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge this place into another
+         * @description Moves everything that references this place (visits and their activities,
+         *     trails, collections, images, attachments, trip items, Dawarich stop ids) onto
+         *     the kept place in one transaction, fills the kept place's empty fields, and
+         *     deletes this place. Only the owner of both places can merge.
+         */
+        post: operations["locations_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/locations/{id}/merge/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview a merge
+         * @description What moves when this place is merged into another one you own, and which empty
+         *     fields of the kept place the merge would fill. Nothing is changed.
+         */
+        get: operations["locations_merge_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/locations/{id}/share-image/{aspect}/": {
         parameters: {
             query?: never;
@@ -4917,6 +4961,11 @@ export interface components {
             /** @description For `new`: the place name at the stop. */
             name?: string;
             /**
+             * @description For `new`: create the place even when a similar one exists nearby.
+             * @default false
+             */
+            create_anyway: boolean;
+            /**
              * Format: double
              * @description For `ignore`: how wide the ignored spot is.
              */
@@ -5674,6 +5723,38 @@ export interface components {
             /** Format: decimal */
             readonly price: string | null;
             readonly price_currency: (components["schemas"]["PriceCurrencyEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
+        LocationMergePlace: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        LocationMergePreview: {
+            keep: components["schemas"]["LocationMergePlace"];
+            merge: components["schemas"]["LocationMergePlace"];
+            /** @description Visits that move, activities included. */
+            visits: number;
+            /** @description Trails that move. */
+            trails: number;
+            /** @description Collections the kept place joins. */
+            collections: string[];
+            /** @description Images that move. */
+            images: number;
+            /** @description Attachments that move. */
+            attachments: number;
+            /** @description Trip items that move. */
+            itinerary_items: number;
+            /** @description Dawarich stops that move. */
+            dawarich_stops: number;
+            /** @description Empty fields of the kept place the merge fills. Its own values always win. */
+            fills: string[];
+        };
+        LocationMergeRequestRequest: {
+            /**
+             * Format: uuid
+             * @description The place to keep: everything from this place moves into it.
+             */
+            into: string;
         };
         /** @description The ``images`` and ``attachments`` fields of records that carry photos and files. */
         LocationQuickAddResult: {
@@ -16966,6 +17047,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Location"];
+                };
+            };
+            /** @description The request was not valid. `fields` lists the problems for each input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The resource does not exist, or you cannot see it (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    locations_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this location. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationMergeRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["LocationMergeRequestRequest"];
+                "multipart/form-data": components["schemas"]["LocationMergeRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Location"];
+                };
+            };
+            /** @description The request was not valid. `fields` lists the problems for each input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The resource does not exist, or you cannot see it (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    locations_merge_preview: {
+        parameters: {
+            query: {
+                /** @description The place to keep: everything from this place moves into it. */
+                into: string;
+            };
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this location. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationMergePreview"];
                 };
             };
             /** @description The request was not valid. `fields` lists the problems for each input. */

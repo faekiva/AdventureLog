@@ -25,6 +25,9 @@ from adventures.serializers.location import (
     DuplicateCheckSerializer,
     LocationDuplicateRequestSerializer,
     LocationListQuerySerializer,
+    LocationMergePreviewQuerySerializer,
+    LocationMergePreviewSerializer,
+    LocationMergeRequestSerializer,
     LocationSuggestQuerySerializer,
     LocationSuggestResponseSerializer,
     ShareImageQuerySerializer,
@@ -44,6 +47,11 @@ from adventures.services.location_collections import link_location, placements_f
 from adventures.services.locations.center import collection_center
 from adventures.services.locations.copy import copy_location
 from adventures.services.locations.matching import find_duplicate_locations
+from adventures.services.locations.merge import (
+    LocationMergeError,
+    merge_locations,
+    preview_location_merge,
+)
 from adventures.services.quick_add import finish_quick_add, prepare_location_quick_add
 from adventures.services.sunrise_sunset.times import get_sunrise_sunset_for_date
 from adventures.throttling import ExternalGeocodeThrottle, ExternalSunriseSunsetThrottle
@@ -329,6 +337,62 @@ class LocationViewSet(ConditionalWritesMixin, ClientIdsMixin, PaginatedResponseM
             logger.exception('Failed to duplicate location %s', pk)
             raise APIError('The location could not be copied.', code='server_error', status=500)
         return Response(self.get_serializer(new_location).data, status=status.HTTP_201_CREATED)
+
+    def _merge_source(self, request, pk):
+        """The place being merged away, which only its owner may merge."""
+        location = self.get_object()
+        if location.user_id != request.user.id:
+            raise PermissionDenied('Only the owner can merge a place.')
+        return location
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                'into', str, OpenApiParameter.QUERY, required=True,
+                description='The place to keep: everything from this place moves into it.',
+            )
+        ],
+        responses={200: LocationMergePreviewSerializer},
+    )
+    @action(detail=True, methods=['get'], url_path='merge/preview')
+    def merge_preview(self, request, pk=None):
+        """
+        Preview a merge
+
+        What moves when this place is merged into another one you own, and which empty
+        fields of the kept place the merge would fill. Nothing is changed.
+        """
+        location = self._merge_source(request, pk)
+        params = validated(LocationMergePreviewQuerySerializer, request.query_params)
+        try:
+            preview = preview_location_merge(request.user, keep_id=params['into'], merge_id=location.id)
+        except LocationMergeError as exc:
+            raise APIError(
+                str(exc), code='not_found' if exc.status_code == 404 else 'invalid', status=exc.status_code
+            )
+        return Response(preview.to_dict())
+
+    @extend_schema(request=LocationMergeRequestSerializer, responses={200: LocationSerializer})
+    @action(detail=True, methods=['post'])
+    def merge(self, request, pk=None):
+        """
+        Merge this place into another
+
+        Moves everything that references this place (visits and their activities,
+        trails, collections, images, attachments, trip items, Dawarich stop ids) onto
+        the kept place in one transaction, fills the kept place's empty fields, and
+        deletes this place. Only the owner of both places can merge.
+        """
+        location = self._merge_source(request, pk)
+        params = validated(LocationMergeRequestSerializer, request.data)
+        try:
+            keep = merge_locations(request.user, keep_id=params['into'], merge_id=location.id)
+        except LocationMergeError as exc:
+            raise APIError(str(exc), code='not_found' if exc.status_code == 404 else 'invalid', status=exc.status_code)
+        except Exception:
+            logger.exception('Failed to merge location %s into %s', pk, params['into'])
+            raise APIError('The merge could not be completed.', code='server_error', status=500)
+        return Response(self.get_serializer(keep).data)
 
     # ==================== OTHER VIEWS OF A LOCATION ====================
 
