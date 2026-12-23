@@ -20,9 +20,15 @@ EARTH_RADIUS_M = 6371000.0
 
 APOSTROPHES = "'\u2019\u02bc\uff07`"
 
+APOSTROPHES = "'\u2019\u02bc\uff07`"
+
 
 def enabled() -> bool:
     return bool(getattr(settings, 'LOCAL_PLACES_ENABLED', False))
+
+
+def _is_word_char(ch: str) -> bool:
+    return unicodedata.category(ch)[0] in ('L', 'N')
 
 
 def _is_word_char(ch: str) -> bool:
@@ -127,9 +133,13 @@ def nearby(lat: float, lon: float, radius_m: float, category: str, limit: int = 
 
 def _display_name(place: LocalPlace) -> str:
     address = (place.address or '').strip()
-    if address:
-        return address if 'Chicago' in address else f'{address}, Chicago, IL'
-    return 'Chicago, IL'
+    region = (place.region or '').strip()
+    # Rows loaded before the region column carry '' and are the Chicago dataset.
+    if region in ('', 'chicago'):
+        if address:
+            return address if 'Chicago' in address else f'{address}, Chicago, IL'
+        return 'Chicago, IL'
+    return address
 
 
 def _search_score(place: LocalPlace, query: str) -> float:

@@ -26,6 +26,7 @@ class LocalPlace(models.Model):
     unverified = models.BooleanField(default=False)
     source = models.TextField(blank=True, default='')
     last_checked = models.TextField(blank=True, default='')
+    region = models.TextField(blank=True, default='', db_index=True)
 
     class Meta:
         db_table = 'adventures_localplace'

@@ -185,8 +185,8 @@ class VisitAdmin(TimestampedAdminMixin, admin.ModelAdmin):
 @admin.register(LocalPlace)
 class LocalPlaceAdmin(admin.ModelAdmin):
     """The out-of-band places dataset (services/places/local_source.py); read-mostly, so search first."""
-    list_display = ('name', 'category', 'layer', 'source', 'unverified', 'last_checked')
-    list_filter = ('layer', 'source', 'unverified')
+    list_display = ('name', 'region', 'category', 'layer', 'source', 'unverified', 'last_checked')
+    list_filter = ('region', 'layer', 'source', 'unverified')
     search_fields = ('name', 'address', 'place_id')
     ordering = ('name',)
     readonly_fields = ('place_id',)
