@@ -26,6 +26,8 @@
 	import ActivityCard from '#lib/components/cards/ActivityCard.svelte';
 	import TrailCard from '#lib/components/cards/TrailCard.svelte';
 	import NewLocationModal from '#lib/components/locations/LocationModal.svelte';
+	import MergeLocationModal from '#lib/components/locations/MergeLocationModal.svelte';
+	import CallMerge from '~icons/mdi/call-merge';
 	import CashMultiple from '~icons/mdi/cash-multiple';
 	import { DEFAULT_CURRENCY, formatMoney, toMoneyValue } from '#lib/money.js';
 	import ExternalMapLinks from '#lib/components/shared/ExternalMapLinks.svelte';
@@ -258,6 +260,16 @@
 
 	let isDuplicating = $state(false);
 	let isFabMenuOpen = $state(false);
+	let isMergeModalOpen = $state(false);
+
+	function mergeCompleted(keptId: string) {
+		isMergeModalOpen = false;
+		if (embedded) {
+			openLocationDrawer(keptId);
+		} else {
+			goto(`/locations/${keptId}`);
+		}
+	}
 
 	async function duplicateAdventure() {
 		if (isDuplicating || !adventure) return;
@@ -432,6 +444,15 @@
 	/>
 {/if}
 
+{#if isMergeModalOpen && adventure && isOwnPlace}
+	<MergeLocationModal
+		locationId={adventure.id}
+		locationName={adventure.name}
+		onClose={() => (isMergeModalOpen = false)}
+		onMerged={mergeCompleted}
+	/>
+{/if}
+
 {#if !adventure && !notFound}
 	<DetailLoading />
 {/if}
@@ -520,6 +541,12 @@
 							>
 								<ContentCopy class="h-4 w-4" />
 								{isDuplicating ? '...' : $t('adventures.duplicate_location')}
+							</button>
+						</li>
+						<li>
+							<button onclick={() => (isMergeModalOpen = true)} class="flex items-center gap-2">
+								<CallMerge class="h-4 w-4" />
+								Merge into…
 							</button>
 						</li>
 					</ul>
