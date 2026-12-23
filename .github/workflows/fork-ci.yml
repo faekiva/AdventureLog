@@ -69,6 +69,19 @@ jobs:
           # The whole backend suite, which includes adventures.tests.locations.test_visited_without_date.
           python manage.py test --verbosity=1
 
+  sync-script:
+    name: Fork sync script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: unit tests
+        run: node --test scripts/tests/*.test.mjs
+
   frontend:
     name: Frontend build
     runs-on: ubuntu-latest

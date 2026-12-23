@@ -7,8 +7,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const AGENTS_PATH = "AGENTS.md";
 const FORK_DOC_PATH = "FORK.md";
@@ -16,11 +16,13 @@ const SELF_PATH = "scripts/sync-fork-upstream.mjs";
 const RUNNER_PATH = "scripts/run-sync-fork-upstream.mjs";
 const LOCKFILE_PATH = "frontend/pnpm-lock.yaml";
 const PACKAGE_JSON_PATH = "frontend/package.json";
-const FORK_OWNED_PATHS = [AGENTS_PATH, FORK_DOC_PATH, SELF_PATH, RUNNER_PATH];
+const FORK_OWNED_PATHS = [AGENTS_PATH, FORK_DOC_PATH, SELF_PATH, RUNNER_PATH, "scripts/tests/sync-fork-upstream.test.mjs"];
 const FORK_WORKFLOW_PATTERN = /^\.github\/workflows\/fork-[^/]+\.ya?ml$/u;
 const FORK_OWNED_PATTERN = /^\.github\/workflows\/fork-[^/]+\.ya?ml$/u;
 const MIGRATIONS_DIR = "backend/server/adventures/migrations";
-const FORK_MIGRATION_SUFFIX = "_local_place.py";
+// The fork's own migrations end with one of these names; a migration under that directory that the
+// fork's commits added is ours too, so a new fork migration needs no edit here.
+const FORK_MIGRATION_SUFFIXES = ["_local_place.py", "_localplace_region.py"];
 const FORK_MIGRATION_APP = "adventures";
 const GENERATED_TRAILER = "Fork-Sync-Generated: migration";
 const CONFLICT_ROUND_LIMIT = 40;
@@ -103,7 +105,7 @@ function readMigrations(cwd) {
       );
       let match;
       while ((match = pattern.exec(source)) !== null) deps.push(match[1]);
-      return { file, name, number, deps, source, forkOwned: file.endsWith(FORK_MIGRATION_SUFFIX) };
+      return { file, name, number, deps, source, forkOwned: FORK_MIGRATION_SUFFIXES.some((suffix) => file.endsWith(suffix)) };
     });
 }
 
@@ -112,45 +114,87 @@ function migrationLeaves(migrations) {
   return migrations.filter((migration) => !referenced.has(migration.name));
 }
 
-/** Renumber the fork's migration after upstream's newest, when both are leaves. */
-function fixMigrationLeaves(cwd) {
-  const migrations = readMigrations(cwd);
+function isForkMigrationFile(file) {
+  return FORK_MIGRATION_SUFFIXES.some((suffix) => file.endsWith(suffix));
+}
+
+/** The fork's own migrations: the ones the fork's commits added (or that carry a fork name). */
+function forkMigrationNames(migrations, changedPaths = []) {
+  const changed = new Set(changedPaths);
+  const owned = migrations.filter(
+    (migration) => isForkMigrationFile(migration.file) || changed.has(`${MIGRATIONS_DIR}/${migration.file}`),
+  );
+  return new Set(owned.map((migration) => migration.name));
+}
+
+/**
+ * Renumber the fork's migrations behind upstream's newest leaf, keeping them chained in order:
+ * the first depends on upstream's leaf, each later one on its predecessor.
+ */
+function planMigrationRenumber(migrations, forkOwned) {
   const leaves = migrationLeaves(migrations);
   if (leaves.length <= 1) return null;
-  const forkLeaf = leaves.find((leaf) => leaf.forkOwned);
-  const upstreamLeaves = leaves.filter((leaf) => !leaf.forkOwned);
-  if (forkLeaf === undefined) {
+  const forkLeaves = leaves.filter((leaf) => forkOwned.has(leaf.name));
+  const upstreamLeaves = leaves.filter((leaf) => !forkOwned.has(leaf.name));
+  if (forkLeaves.length === 0) {
     throw new Escalate(
       `upstream's own migrations have ${leaves.length} leaves (${leaves.map((l) => l.file).join(", ")})`,
     );
   }
   if (upstreamLeaves.length !== 1) {
     throw new Escalate(
-      `expected one upstream migration leaf alongside ${forkLeaf.file}, found ${upstreamLeaves.length}: ${upstreamLeaves.map((l) => l.file).join(", ") || "(none)"}`,
+      `expected one upstream migration leaf alongside the fork's ${forkLeaves.map((l) => l.file).join(", ")}, found ${upstreamLeaves.length}: ${upstreamLeaves.map((l) => l.file).join(", ") || "(none)"}`,
     );
   }
   const target = upstreamLeaves[0];
-  const highest = Math.max(...migrations.map((migration) => migration.number));
-  const nextNumber = String(highest + 1).padStart(4, "0");
-  const nextName = `${nextNumber}${FORK_MIGRATION_SUFFIX.replace(".py", "")}`;
-  const rewrite = forkLeaf.source.replace(
-    new RegExp(
-      `\\(\\s*['"]${FORK_MIGRATION_APP}['"]\\s*,\\s*['"]\\d{4}_[a-z0-9_]+['"]\\s*\\)`,
-      "gu",
-    ),
-    `('${FORK_MIGRATION_APP}', '${target.name}')`,
+  const chain = migrations
+    .filter((migration) => forkOwned.has(migration.name))
+    .sort((a, b) => a.number - b.number);
+  for (let i = 1; i < chain.length; i += 1) {
+    if (!chain[i].deps.includes(chain[i - 1].name)) {
+      throw new Escalate(
+        `the fork's migrations are not one chain: ${chain[i].file} does not depend on ${chain[i - 1].file}`,
+      );
+    }
+  }
+  // The fork's own migrations are about to move, so the numbers start after upstream's newest.
+  let next = Math.max(
+    ...migrations.filter((migration) => !forkOwned.has(migration.name)).map((migration) => migration.number),
   );
-  const dir = join(cwd, MIGRATIONS_DIR);
-  const oldPath = join(dir, forkLeaf.file);
-  const newPath = join(dir, `${nextName}.py`);
-  rmSync(oldPath);
-  writeFileSync(newPath, rewrite, "utf8");
-  mustGit(["rm", "--quiet", "--", `${MIGRATIONS_DIR}/${forkLeaf.file}`], cwd);
-  mustGit(["add", "--", `${MIGRATIONS_DIR}/${nextName}.py`], cwd);
+  const depPattern = new RegExp(
+    `\\(\\s*['"]${FORK_MIGRATION_APP}['"]\\s*,\\s*['"]\\d{4}_[a-z0-9_]+['"]\\s*\\)`,
+    "gu",
+  );
+  const moves = [];
+  for (const [index, migration] of chain.entries()) {
+    next += 1;
+    const newName = `${String(next).padStart(4, "0")}${migration.name.slice(4)}`;
+    const replacement = index === 0 ? target.name : moves[index - 1].newName;
+    moves.push({
+      from: `${MIGRATIONS_DIR}/${migration.file}`,
+      to: `${MIGRATIONS_DIR}/${newName}.py`,
+      oldName: migration.name,
+      newName,
+      source: migration.source.replace(depPattern, `('${FORK_MIGRATION_APP}', '${replacement}')`),
+    });
+  }
+  return { moves, dependency: target.name };
+}
+
+/** Renumber the fork's migrations after upstream's newest, when both are leaves. */
+function fixMigrationLeaves(cwd, context = {}) {
+  const migrations = readMigrations(cwd);
+  const plan = planMigrationRenumber(migrations, forkMigrationNames(migrations, context.changedBefore));
+  if (plan === null) return null;
+  for (const move of plan.moves) rmSync(join(cwd, move.from));
+  for (const move of plan.moves) writeFileSync(join(cwd, move.to), move.source, "utf8");
+  for (const move of plan.moves) {
+    mustGit(["rm", "--quiet", "--", move.from], cwd);
+    mustGit(["add", "--", move.to], cwd);
+  }
   return {
-    from: `${MIGRATIONS_DIR}/${forkLeaf.file}`,
-    to: `${MIGRATIONS_DIR}/${nextName}.py`,
-    dependency: target.name,
+    moves: plan.moves.map(({ from, to }) => ({ from, to })),
+    dependency: plan.dependency,
   };
 }
 
@@ -214,10 +258,12 @@ function regenerateLockfile(cwd, context) {
 // ---------- generated commit ----------
 
 function commitGenerated(cwd, context) {
-  const migrationChange = fixMigrationLeaves(cwd);
+  const migrationChange = fixMigrationLeaves(cwd, context);
   const lockChange = regenerateLockfile(cwd, context);
   const paths = [];
-  if (migrationChange !== null) paths.push(migrationChange.from, migrationChange.to);
+  if (migrationChange !== null) {
+    for (const move of migrationChange.moves) paths.push(move.from, move.to);
+  }
   if (lockChange !== null) paths.push(lockChange);
   if (git(["diff", "--cached", "--quiet"], cwd).ok) return null;
   mustGit(["commit", "-q", "-m", generatedMessage(context, migrationChange, lockChange)], cwd);
@@ -228,8 +274,11 @@ function generatedMessage(context, migrationChange, lockChange) {
   const body = [];
   if (migrationChange !== null) {
     body.push(
-      `Renumber the fork's local places migration after upstream's newest:`,
-      `${migrationChange.from} -> ${migrationChange.to} (depends on ${migrationChange.dependency}).`,
+      `Renumber the fork's local places migrations after upstream's newest:`,
+      ...migrationChange.moves.map(
+        (move, index) =>
+          `${move.from} -> ${move.to} (depends on ${index === 0 ? migrationChange.dependency : migrationChange.moves[index - 1].to.replace(`${MIGRATIONS_DIR}/`, "").replace(/\.py$/u, "")}).`,
+      ),
     );
   }
   if (lockChange !== null) {
@@ -250,13 +299,13 @@ function generatedMessage(context, migrationChange, lockChange) {
 function describeContract() {
   return {
     generatedPaths: [MIGRATIONS_DIR, LOCKFILE_PATH],
-    generatedCommit: `every sync drops the previous commit carrying "${GENERATED_TRAILER}" and makes a new one at the tip: it renumbers the fork's *_local_place migration when it is a sibling leaf of an upstream migration, and regenerates frontend/pnpm-lock.yaml when the rebase took upstream's side of it`,
+    generatedCommit: `every sync drops the previous commit carrying "${GENERATED_TRAILER}" and makes a new one at the tip: it renumbers the fork's migrations when they are sibling leaves of an upstream migration, and regenerates frontend/pnpm-lock.yaml when the rebase took upstream's side of it`,
     conflictResolutions: [
       `${LOCKFILE_PATH}: take upstream's side; the generated commit regenerates it with pnpm install --lockfile-only`,
       `${FORK_OWNED_PATHS.join(", ")} and .github/workflows/fork-*.yml: take the fork's side; the fork owns those files`,
       "any other path: escalate, because the fork edits it and upstream changed it, so the merge is a real one",
     ],
-    migrationRule: `after the rebase ${FORK_MIGRATION_APP} must have one migration leaf; when the fork's *_local_place migration is a sibling leaf of upstream's newest, it is renamed to the next free number and its dependency points at upstream's leaf`,
+    migrationRule: `after the rebase ${FORK_MIGRATION_APP} must have one migration leaf; when the fork's migrations (${FORK_MIGRATION_SUFFIXES.join(", ")}, or any migration the fork's commits added) are sibling leaves of upstream's newest, they are renamed to the numbers after it in chain order and the first one's dependency points at upstream's leaf`,
     verification: [
       "git log --no-merges upstream/main..HEAD holds the fork's previous non-generated commits plus one generated commit",
       "git diff --name-only upstream/base..HEAD names no file outside what the fork changed before the rebase, plus the generated paths",
@@ -589,7 +638,7 @@ function main(context) {
         : [
             generated.migrationChange === null
               ? ""
-              : `migration ${generated.migrationChange.from} -> ${generated.migrationChange.to}`,
+              : `migrations ${generated.migrationChange.moves.map((move) => `${move.from} -> ${move.to}`).join(", ")}`,
             generated.lockChange === null ? "" : `${generated.lockChange} regenerated`,
           ]
             .filter(Boolean)
@@ -600,29 +649,46 @@ function main(context) {
   ].join("\n");
 }
 
-const context = { repo, oldMain: "", upstreamTip: "", scratch, newTip: "", lockfileTookUpstream: false };
-if (process.argv.includes("--describe")) {
-  process.stdout.write(`${JSON.stringify(describeContract(), null, 2)}\n`);
-} else {
-  try {
-    const summary = main(context);
-    if (summary.length > 0) process.stdout.write(`${summary}\n`);
-  } catch (error) {
-    if (error instanceof Escalate) {
-      const escalation = triggerEscalation();
-      process.stdout.write(
-        `${report("FORK SYNC ESCALATED", error.message, context, [
-          escalation.detail,
-          escalation.started
-            ? "exit: 0, because the escalation thread owns the rebase; a failed run is retried about a minute later, and a retry rebuilds the scratch worktree under that thread"
-            : "exit: 2, because no escalation thread started, so this run must stay visible as a failure",
-        ])}\n`,
-      );
-      process.exitCode = escalation.started ? 0 : 2;
-    } else {
-      const detail = error instanceof Error ? error.message : String(error);
-      process.stdout.write(`${report("FORK SYNC FAILED", `mechanical sync failed: ${detail}`, context)}\n`);
-      process.exitCode = 1;
+export {
+  Escalate,
+  describeContract,
+  fixMigrationLeaves,
+  forkMigrationNames,
+  migrationLeaves,
+  planMigrationRenumber,
+  readMigrations,
+};
+
+function invokedDirectly() {
+  const entry = process.argv[1];
+  return entry !== undefined && import.meta.url === pathToFileURL(resolve(entry)).href;
+}
+
+if (invokedDirectly()) {
+  const context = { repo, oldMain: "", upstreamTip: "", scratch, newTip: "", lockfileTookUpstream: false };
+  if (process.argv.includes("--describe")) {
+    process.stdout.write(`${JSON.stringify(describeContract(), null, 2)}\n`);
+  } else {
+    try {
+      const summary = main(context);
+      if (summary.length > 0) process.stdout.write(`${summary}\n`);
+    } catch (error) {
+      if (error instanceof Escalate) {
+        const escalation = triggerEscalation();
+        process.stdout.write(
+          `${report("FORK SYNC ESCALATED", error.message, context, [
+            escalation.detail,
+            escalation.started
+              ? "exit: 0, because the escalation thread owns the rebase; a failed run is retried about a minute later, and a retry rebuilds the scratch worktree under that thread"
+              : "exit: 2, because no escalation thread started, so this run must stay visible as a failure",
+          ])}\n`,
+        );
+        process.exitCode = escalation.started ? 0 : 2;
+      } else {
+        const detail = error instanceof Error ? error.message : String(error);
+        process.stdout.write(`${report("FORK SYNC FAILED", `mechanical sync failed: ${detail}`, context)}\n`);
+        process.exitCode = 1;
+      }
     }
   }
 }
