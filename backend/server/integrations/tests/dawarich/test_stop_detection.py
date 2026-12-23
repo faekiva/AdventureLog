@@ -15,9 +15,9 @@ def offset(lat=LAT, lon=LON, meters_north=0.0, meters_east=0.0):
     return lat + meters_north / 111320.0, lon + meters_east / (111320.0 * 0.7434)
 
 
-def point(minutes, meters_north=0.0, meters_east=0.0):
+def point(minutes, meters_north=0.0, meters_east=0.0, accuracy=None):
     lat, lon = offset(meters_north=meters_north, meters_east=meters_east)
-    return TrackPoint(BASE + timedelta(minutes=minutes), lat, lon)
+    return TrackPoint(BASE + timedelta(minutes=minutes), lat, lon, accuracy)
 
 
 class StopDetectionTests(SimpleTestCase):
@@ -96,3 +96,58 @@ class StopDetectionTests(SimpleTestCase):
 
         # Then nothing is reported
         self.assertEqual(stops, [])
+
+    def test_a_noisy_indoor_day_in_a_large_building_is_one_stop(self):
+        # Given a day of fixes jittering up to 120 m around one building, each reporting
+        # ~120 m accuracy (a phone indoors)
+        points = [
+            point(
+                i * 30,
+                meters_north=((i * 7) % 3 - 1) * 120,
+                meters_east=((i * 5) % 3 - 1) * 120,
+                accuracy=120.0,
+            )
+            for i in range(17)
+        ]
+
+        # When stops are detected
+        stops = detect_stops(points)
+
+        # Then the whole indoor day is one stop, not fragments
+        self.assertEqual(len(stops), 1)
+        self.assertEqual(stops[0].start_at, BASE)
+        self.assertEqual(stops[0].end_at, BASE + timedelta(minutes=480))
+        self.assertLess(distance_m(stops[0].latitude, stops[0].longitude, LAT, LON), 60)
+
+    def test_two_noisy_readings_a_long_gap_apart_are_one_stop(self):
+        # Given an arrival and a departure reading 7 hours apart, 160 m apart because
+        # both are ~60 m off inside a building
+        points = [
+            point(0, meters_north=-80, accuracy=60.0),
+            point(420, meters_north=80, accuracy=60.0),
+        ]
+
+        # When stops are detected
+        stops = detect_stops(points)
+
+        # Then the silence is one stop spanning arrival to departure
+        self.assertEqual(len(stops), 1)
+        self.assertEqual(stops[0].start_at, BASE)
+        self.assertEqual(stops[0].end_at, BASE + timedelta(minutes=420))
+
+    def test_two_ordinary_nearby_stops_stay_separate(self):
+        # Given a 30-minute stop at a cafe and, after a 20-minute gap, another
+        # 30-minute stop 150 m away, both with ordinary accurate fixes
+        cafe = [point(i * 5, meters_north=(i % 2) * 10, accuracy=10.0) for i in range(7)]
+        shop = [
+            point(50 + i * 5, meters_north=150 + (i % 2) * 10, accuracy=10.0)
+            for i in range(7)
+        ]
+
+        # When stops are detected
+        stops = detect_stops(cafe + shop)
+
+        # Then the two nearby places remain two stops
+        self.assertEqual(len(stops), 2)
+        self.assertEqual(stops[0].end_at, BASE + timedelta(minutes=30))
+        self.assertEqual(stops[1].start_at, BASE + timedelta(minutes=50))

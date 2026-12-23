@@ -2,7 +2,10 @@
 
 The phone uploads every 2-5 minutes while moving and goes silent while parked, so a stop
 looks like either a cluster of points at one place or a gap between two points that are
-close together. Thresholds are module constants; callers can pass overrides.
+close together. Fixes inside a large building are often ~100 m off, so a point's reported
+accuracy widens how far from a place it may still be counted: two noisy fixes can belong
+to the same stay even when they are hundreds of metres apart. Thresholds are module
+constants; callers can pass overrides.
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ JITTER_MAX_GAP_S = 600
 # Overlapping/nearby detections of the same stay are one stop.
 MERGE_MAX_DISTANCE_M = 100.0
 MERGE_MAX_GAP_S = 600
+# A fix's own accuracy (up to this much) extends the distance it may match a place or another fix.
+ACCURACY_MARGIN_MAX_M = 150.0
 
 
 @dataclass(frozen=True)
@@ -41,6 +46,7 @@ class DetectedStop:
     latitude: float
     longitude: float
     point_count: int
+    accuracy: float | None = None
 
     @property
     def duration_s(self) -> float:
@@ -54,6 +60,24 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
 
 
+def accuracy_margin(accuracy) -> float:
+    """How far a fix may be from its true place because of its own reported accuracy."""
+    try:
+        value = float(accuracy)
+    except (TypeError, ValueError):
+        return 0.0
+    if value <= 0 or math.isnan(value):
+        return 0.0
+    return min(value, ACCURACY_MARGIN_MAX_M)
+
+
+def _average_accuracy(values) -> float | None:
+    known = [float(v) for v in values if v is not None]
+    if not known:
+        return None
+    return sum(known) / len(known)
+
+
 def _centroid(points: list[TrackPoint]) -> tuple[float, float]:
     count = len(points)
     return (
@@ -62,7 +86,7 @@ def _centroid(points: list[TrackPoint]) -> tuple[float, float]:
     )
 
 
-def _ordered_points(points) -> list[TrackPoint]:
+def ordered_points(points) -> list[TrackPoint]:
     valid = []
     for point in points:
         try:
@@ -89,7 +113,9 @@ def _clusters(points: list[TrackPoint], radius_m: float, jitter_max_gap_s: float
         while i < n:
             point = points[i]
             center_lat, center_lon = _centroid(cluster)
-            if distance_m(center_lat, center_lon, point.latitude, point.longitude) <= radius_m:
+            if distance_m(center_lat, center_lon, point.latitude, point.longitude) <= (
+                radius_m + accuracy_margin(point.accuracy)
+            ):
                 cluster.append(point)
                 i += 1
                 continue
@@ -99,7 +125,8 @@ def _clusters(points: list[TrackPoint], radius_m: float, jitter_max_gap_s: float
                 gap = (nxt.timestamp - cluster[-1].timestamp).total_seconds()
                 if (
                     gap <= jitter_max_gap_s
-                    and distance_m(center_lat, center_lon, nxt.latitude, nxt.longitude) <= radius_m
+                    and distance_m(center_lat, center_lon, nxt.latitude, nxt.longitude)
+                    <= radius_m + accuracy_margin(nxt.accuracy)
                 ):
                     i += 1
                     continue
@@ -120,9 +147,14 @@ def _merge_stops(
     for stop in ordered[1:]:
         current = merged[-1]
         gap_s = (stop.start_at - current.end_at).total_seconds()
+        reach = (
+            max_distance_m
+            + accuracy_margin(current.accuracy)
+            + accuracy_margin(stop.accuracy)
+        )
         if (
             gap_s <= max_gap_s
-            and distance_m(current.latitude, current.longitude, stop.latitude, stop.longitude) <= max_distance_m
+            and distance_m(current.latitude, current.longitude, stop.latitude, stop.longitude) <= reach
         ):
             weight_a, weight_b = max(current.point_count, 1), max(stop.point_count, 1)
             total = weight_a + weight_b
@@ -135,6 +167,12 @@ def _merge_stops(
             current.start_at = min(current.start_at, stop.start_at)
             current.end_at = max(current.end_at, stop.end_at)
             current.point_count = total
+            if current.accuracy is None:
+                current.accuracy = stop.accuracy
+            elif stop.accuracy is not None:
+                current.accuracy = (
+                    current.accuracy * weight_a + stop.accuracy * weight_b
+                ) / total
             continue
         merged.append(stop)
     return merged
@@ -152,7 +190,7 @@ def detect_stops(
     merge_max_gap_s: int = MERGE_MAX_GAP_S,
 ) -> list[DetectedStop]:
     """Detect stops in a trace of points, newest or oldest first."""
-    ordered = _ordered_points(points)
+    ordered = ordered_points(points)
     if len(ordered) < 2:
         return []
 
@@ -172,6 +210,7 @@ def detect_stops(
                 latitude=lat,
                 longitude=lon,
                 point_count=len(cluster),
+                accuracy=_average_accuracy(p.accuracy for p in cluster),
             )
         )
 
@@ -179,7 +218,12 @@ def detect_stops(
         gap = (after.timestamp - before.timestamp).total_seconds()
         if gap < gap_min_duration_s:
             continue
-        if distance_m(before.latitude, before.longitude, after.latitude, after.longitude) > gap_max_distance_m:
+        reach = (
+            gap_max_distance_m
+            + accuracy_margin(before.accuracy)
+            + accuracy_margin(after.accuracy)
+        )
+        if distance_m(before.latitude, before.longitude, after.latitude, after.longitude) > reach:
             continue
         detected.append(
             DetectedStop(
@@ -188,6 +232,7 @@ def detect_stops(
                 latitude=(before.latitude + after.latitude) / 2,
                 longitude=(before.longitude + after.longitude) / 2,
                 point_count=2,
+                accuracy=_average_accuracy([before.accuracy, after.accuracy]),
             )
         )
 
