@@ -1,14 +1,32 @@
-"""Given the local places table, when it normalizes or labels a search, then the dataset's own
-names come out."""
+"""Given the local places table, when it ranks or normalizes a search, then the nearest covered
+answer wins and anything out of coverage falls through to the map providers."""
 
-from django.test import SimpleTestCase, TestCase
+from unittest.mock import patch
+
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from adventures.models import LocalPlace
 from adventures.services.places import local_source
-from adventures.services.places.local_source import normalize_query, search_places
+from adventures.services.places.local_source import (
+    LOCAL_SEARCH_RADIUS_M,
+    normalize_query,
+    search_places,
+)
+from adventures.services.places.search import parse_near, search_places as provider_search_places
+from core.results import ProviderResult
 
 CHICAGO = (41.8781, -87.6298)
 TOKYO = (35.6762, 139.6503)
+OSM_RESULT = {
+    'name': 'Uniqlo 渋谷',
+    'display_name': 'Uniqlo, 渋谷, 東京, 日本',
+    'lat': '35.6595',
+    'lon': '139.6982',
+    'importance': 0.5,
+    'type': 'clothing_store',
+    'category': 'shop',
+    'addresstype': 'shop',
+}
 
 
 def make_place(place_id, name, latitude, longitude, **kwargs):
@@ -20,7 +38,6 @@ def make_place(place_id, name, latitude, longitude, **kwargs):
         longitude=longitude,
         **kwargs,
     )
-
 
 
 class NormalizationVectorTests(SimpleTestCase):
@@ -70,6 +87,59 @@ class CjkSearchTests(TestCase):
 
     def test_an_unrelated_japanese_query_finds_nothing(self):
         self.assertEqual(search_places('寿司'), [])
+
+
+class LocationRankingTests(TestCase):
+    """Given matches around a point, when searched with that point, then distance breaks ties."""
+
+    def setUp(self):
+        # Two matches with the same text score: one ~1 km from the Loop, one ~30 km away.
+        make_place('uniqlo-near', 'Uniqlo', 41.8820, -87.6270, region='chicago')
+        make_place('uniqlo-far', 'Uniqlo', 41.8781 + 0.27, -87.6298, region='chicago')
+
+    def test_nearest_of_equal_text_scores_comes_first(self):
+        results = search_places('uniqlo', latitude=CHICAGO[0], longitude=CHICAGO[1])
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[0]['lat'], 41.8820)
+        self.assertEqual(results[1]['lat'], 41.8781 + 0.27)
+
+    def test_a_better_text_score_outranks_a_nearer_weaker_match(self):
+        make_place('uniqlo-name', 'Uniqlo Shibuya', 41.8781 + 0.2, -87.6298, region='chicago')
+        results = search_places('shibuya uniqlo', latitude=CHICAGO[0], longitude=CHICAGO[1])
+        self.assertEqual(results[0]['name'], 'Uniqlo Shibuya')
+        nearer = search_places('uniqlo', latitude=CHICAGO[0], longitude=CHICAGO[1])
+        self.assertEqual(nearer[0]['lat'], 41.8820)
+
+
+class CoverageGatingTests(TestCase):
+    """Given local rows in Chicago, when the map is elsewhere, then the providers answer."""
+
+    def setUp(self):
+        make_place('chi-uniqlo-1', 'Uniqlo Michigan Ave', 41.8940, -87.6244, region='chicago')
+        make_place('chi-uniqlo-2', 'Uniqlo State St', 41.8920, -87.6280, region='chicago')
+
+    def test_local_rows_answer_within_the_search_radius(self):
+        results = local_source.search_places('uniqlo', latitude=CHICAGO[0], longitude=CHICAGO[1])
+        self.assertEqual(len(results), 2)
+        self.assertTrue(all(r['provider'] == 'local' for r in results))
+
+    def test_rows_beyond_the_search_radius_are_not_a_local_answer(self):
+        results = local_source.search_places('uniqlo', latitude=TOKYO[0], longitude=TOKYO[1])
+        self.assertEqual(results, [])
+
+    def test_the_boundary_is_the_contract_radius(self):
+        # Given the northernmost row, a point 49 km north of it is inside the radius, 51 km is not.
+        northernmost = 41.8940
+        lat_inside = northernmost + (LOCAL_SEARCH_RADIUS_M - 1000) / 111320.0
+        lat_outside = northernmost + (LOCAL_SEARCH_RADIUS_M + 1000) / 111320.0
+        self.assertEqual(
+            len(local_source.search_places('uniqlo', latitude=lat_inside, longitude=CHICAGO[1])), 2
+        )
+        self.assertEqual(local_source.search_places('uniqlo', latitude=lat_outside, longitude=CHICAGO[1]), [])
+
+    def test_no_point_keeps_todays_behaviour(self):
+        results = local_source.search_places('uniqlo')
+        self.assertEqual(len(results), 2)
 
 
 class RegionDisplayNameTests(TestCase):
@@ -143,3 +213,16 @@ class ProviderFallthroughTests(TestCase):
 
         self.assertEqual(selection.provider_used, 'osm')
         self.assertEqual(selection.providers_attempted, ['local', 'osm'])
+
+
+class NearParamTests(SimpleTestCase):
+    """Given a `near` query value, when parsed, then only a valid lat,lon is a point."""
+
+    def test_parses_a_point(self):
+        self.assertEqual(parse_near('35.6762,139.6503'), (35.6762, 139.6503))
+        self.assertEqual(parse_near(' 35.6762 , 139.6503 '), (35.6762, 139.6503))
+
+    def test_anything_else_is_no_point(self):
+        for value in (None, '', 'Tokyo', '35.6762', '35.6762,139.6503,1', '91,0', '0,181', 'a,b'):
+            with self.subTest(value=value):
+                self.assertIsNone(parse_near(value))

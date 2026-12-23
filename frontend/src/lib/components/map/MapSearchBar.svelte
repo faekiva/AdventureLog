@@ -19,6 +19,8 @@
 		isSearching?: boolean;
 		searchError?: string | null;
 		randomDisabled?: boolean;
+		/** Where the map is, sent with a places search so local results come from around it. */
+		near?: { lat: number; lng: number } | null;
 	}
 
 	let {
@@ -27,7 +29,8 @@
 		filteredPins = [],
 		isSearching = $bindable(false),
 		searchError = $bindable(null),
-		randomDisabled = false
+		randomDisabled = false,
+		near = null
 	}: Props = $props();
 
 	const dispatch = createEventDispatcher<{
@@ -105,7 +108,7 @@
 		isSearching = true;
 		searchError = null;
 		try {
-			const meta = await searchPlaces(q);
+			const meta = await searchPlaces(q, near);
 			placeResults = meta.results;
 			placeProvider = meta.provider_used || null;
 		} catch (err) {

@@ -9,7 +9,7 @@ Rows come from an out-of-band dataset load into ``LocalPlace`` and are read only
 import math
 import unicodedata
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from django.conf import settings
 
@@ -17,18 +17,15 @@ from adventures.models import LocalPlace
 
 MAX_NEARBY_SCAN = 4000
 EARTH_RADIUS_M = 6371000.0
-
-APOSTROPHES = "'\u2019\u02bc\uff07`"
+# Local search answers only for a point inside the dataset's coverage; beyond that the caller
+# falls through to Nominatim/Google as it does when the table has no match.
+LOCAL_SEARCH_RADIUS_M = 50_000.0
 
 APOSTROPHES = "'\u2019\u02bc\uff07`"
 
 
 def enabled() -> bool:
     return bool(getattr(settings, 'LOCAL_PLACES_ENABLED', False))
-
-
-def _is_word_char(ch: str) -> bool:
-    return unicodedata.category(ch)[0] in ('L', 'N')
 
 
 def _is_word_char(ch: str) -> bool:
@@ -186,20 +183,54 @@ def _to_search_result(place: LocalPlace, score: float) -> Dict[str, Any]:
     }
 
 
-def search_places(query: str, limit: int = 20) -> List[Dict[str, Any]]:
-    """Name matches first (diacritic-insensitive), then address matches."""
+def _matching_rows(tokens: List[str], bounds=None) -> List[LocalPlace]:
+    qs = LocalPlace.objects.all()
+    if bounds is not None:
+        lat_min, lat_max, lon_min, lon_max = bounds
+        qs = qs.filter(latitude__range=(lat_min, lat_max), longitude__range=(lon_min, lon_max))
+    for token in tokens:
+        qs = qs.filter(name_normalized__contains=token)
+    rows = list(qs[:400])
+    if rows:
+        return rows
+    qs = LocalPlace.objects.all()
+    if bounds is not None:
+        lat_min, lat_max, lon_min, lon_max = bounds
+        qs = qs.filter(latitude__range=(lat_min, lat_max), longitude__range=(lon_min, lon_max))
+    for token in tokens:
+        qs = qs.filter(address__icontains=token)
+    return list(qs[:200])
+
+
+def search_places(
+    query: str,
+    limit: int = 20,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
+) -> List[Dict[str, Any]]:
+    """Name matches first (diacritic-insensitive), then address matches.
+
+    With a point, only rows within ``LOCAL_SEARCH_RADIUS_M`` can answer and they are ranked by
+    text score, then distance from the point; nothing in range means no local answer, so the
+    caller falls through to its other providers. Without a point every match answers, as before.
+    """
     normalized = normalize_query(query)
     if not normalized:
         return []
     tokens = [t for t in normalized.split() if t]
-    qs = LocalPlace.objects.all()
-    for token in tokens:
-        qs = qs.filter(name_normalized__contains=token)
-    rows = list(qs[:400])
-    if not rows:
-        qs = LocalPlace.objects.all()
-        for token in tokens:
-            qs = qs.filter(address__icontains=token)
-        rows = list(qs[:200])
-    rows.sort(key=lambda p: -_search_score(p, normalized))
+    has_point = latitude is not None and longitude is not None
+    bounds = _bbox(latitude, longitude, LOCAL_SEARCH_RADIUS_M) if has_point else None
+    rows = _matching_rows(tokens, bounds)
+    if has_point:
+        scored = [
+            (place, _distance_m(latitude, longitude, place.latitude, place.longitude)) for place in rows
+        ]
+        scored = [item for item in scored if item[1] <= LOCAL_SEARCH_RADIUS_M]
+        scored.sort(
+            key=lambda item: (-_search_score(item[0], normalized), item[1], item[0].name)
+        )
+        return [
+            _to_search_result(place, _search_score(place, normalized)) for place, _ in scored[:limit]
+        ]
+    rows.sort(key=lambda p: (-_search_score(p, normalized), p.name))
     return [_to_search_result(place, _search_score(place, normalized)) for place in rows[:limit]]

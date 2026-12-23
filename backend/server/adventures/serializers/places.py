@@ -27,6 +27,14 @@ class PlaceSearchQuerySerializer(LanguageQuerySerializer):
     q = serializers.CharField(
         help_text='What to look for: a name or address, or `lat,lon` to find what is at a point.'
     )
+    near = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            'Where the map is, as `lat,lon`. Local dataset results answer only within 50 km of '
+            'it and are ranked by distance from it; outside that range the map providers answer.'
+        ),
+    )
 
 
 class PlaceSearchResultSerializer(serializers.Serializer):

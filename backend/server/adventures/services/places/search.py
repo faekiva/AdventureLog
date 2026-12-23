@@ -1,7 +1,7 @@
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from django.conf import settings
 
@@ -288,10 +288,27 @@ def _should_compare_osm(query: str, google_results: List[Dict[str, Any]]) -> boo
     return _score_search_results(google_results, query) < 1.5
 
 
+def parse_near(value: Any) -> Optional[Tuple[float, float]]:
+    """Parse a `lat,lon` query value into a point; anything else means no point was given."""
+    if not value:
+        return None
+    parts = [part.strip() for part in str(value).split(',')]
+    if len(parts) != 2:
+        return None
+    try:
+        lat, lon = float(parts[0]), float(parts[1])
+    except ValueError:
+        return None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None
+    return lat, lon
+
+
 def search_places(
     query: str,
     max_results: int = 20,
     language: Optional[str] = None,
+    near: Optional[Tuple[float, float]] = None,
 ) -> ProviderSearchResult:
     normalized_query = str(query or "").strip()
     if not normalized_query:
@@ -310,9 +327,15 @@ def search_places(
     local_results: Optional[List[Dict[str, Any]]] = None
     if local_source.enabled():
         providers_attempted.append("local")
-        local_results = local_source.search_places(normalized_query, limit=max_results)
-        # Any local match answers on its own: the dataset is the authority for places it covers,
-        # and it keeps Places search working without Nominatim/Google.
+        local_results = local_source.search_places(
+            normalized_query,
+            limit=max_results,
+            latitude=near[0] if near else None,
+            longitude=near[1] if near else None,
+        )
+        # A local match in range answers on its own: the dataset is the authority where it
+        # covers, and it keeps Places search working without Nominatim/Google. Out of range it
+        # is no answer, so the other providers get the query as they would without the table.
         if local_results:
             return ProviderSearchResult(
                 provider_used="local",

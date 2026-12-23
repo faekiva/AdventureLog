@@ -28,7 +28,7 @@ from adventures.services.descriptions.wikipedia import WikipediaDescriptionServi
 from adventures.services.geocoding.reverse import reverse_geocode
 from adventures.services.places.details import get_place_details
 from adventures.services.places.photos import PHOTO_ERROR_MESSAGES, PhotoError, fetch_google_photo
-from adventures.services.places.search import search_places
+from adventures.services.places.search import parse_near, search_places
 from adventures.throttling import ExternalGeocodeThrottle, ExternalWikipediaThrottle, PlacePhotoThrottle
 from adventures.utils.language import resolve_request_language
 from core.exceptions import APIError
@@ -61,8 +61,15 @@ class PlacesViewSet(viewsets.ViewSet):
         Finds places by name or address, or what is at a `lat,lon` point. When every provider
         fails the answer is still 200, with no results and a `warning`.
         """
-        query = validated(PlaceSearchQuerySerializer, request.query_params)['q'].strip()
-        selection = search_places(query, language=resolve_request_language(request))
+        params = validated(PlaceSearchQuerySerializer, request.query_params)
+        query = params['q'].strip()
+        language = resolve_request_language(request)
+        near = parse_near(params.get('near'))
+        selection = (
+            search_places(query, language=language, near=near)
+            if near
+            else search_places(query, language=language)
+        )
         body = {
             'count': 0 if selection.error else len(selection.results),
             'results': [] if selection.error else selection.results,

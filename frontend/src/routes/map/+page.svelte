@@ -1502,6 +1502,7 @@
 							mode={searchMode}
 							bind:query={searchQuery}
 							{filteredPins}
+							near={viewportCenter}
 							randomDisabled={randomEligiblePins.length === 0}
 							on:modeChange={(e) => handleSearchModeChange(e.detail)}
 							on:queryChange={(e) => (searchQuery = e.detail)}
