@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	candidateChoice,
 	candidateGeoJson,
+	dayEntryName,
+	dayGapSeconds,
+	dayPins,
 	distanceM,
+	formatDayEntryTime,
 	formatDistance,
 	formatDuration,
 	formatStopDate,
@@ -14,6 +18,7 @@ import {
 	stopsNear,
 	visitBadge,
 	type DawarichCandidate,
+	type DawarichDayEntry,
 	type DawarichStop
 } from './dawarich';
 
@@ -173,5 +178,64 @@ describe('reviewing one stop at a time', () => {
 		expect(features.map((f) => f.properties.key)).toEqual(['local:near', 'location:own']);
 		expect(features[1].properties.rank).toBeLessThan(features[0].properties.rank);
 		expect(features[0].geometry.coordinates).toEqual([-87.6, 41.9]);
+	});
+});
+
+describe('the rest of the day around a stop', () => {
+	const entry = (changes: Partial<DawarichDayEntry> = {}): DawarichDayEntry => ({
+		key: 'visit:1',
+		status: 'visited',
+		stop_id: null,
+		location_id: 'abc',
+		name: 'Favorite Cafe',
+		start_at: '2026-12-19T15:00:00Z',
+		end_at: '2026-12-19T16:00:00Z',
+		all_day: false,
+		latitude: 41.88,
+		longitude: -87.62,
+		...changes
+	});
+
+	it('names visits by place, pending stops by the pick so far, and says what became of others', () => {
+		const pending = entry({ status: 'pending', stop_id: 's1', name: '' });
+
+		expect(dayEntryName(entry())).toBe('Favorite Cafe');
+		expect(dayEntryName(pending, { s1: { ...candidate, name: 'Museum' } })).toBe('Museum');
+		expect(dayEntryName(pending, { s1: null })).toBe('Unknown place');
+		expect(dayEntryName(entry({ status: 'skipped', name: '' }))).toBe('Skipped stop');
+		expect(dayEntryName(entry({ status: 'ignored', name: '' }))).toBe('Ignored spot');
+	});
+
+	it('shows local times, with the weekday for an end past midnight', () => {
+		expect(formatDayEntryTime(entry(), '2026-12-19')).toBe('9:00 AM – 10:00 AM');
+		expect(
+			formatDayEntryTime(
+				entry({ start_at: '2026-12-20T04:00:00Z', end_at: '2026-12-20T14:00:00Z' }),
+				'2026-12-19'
+			)
+		).toBe('10:00 PM – Sun 8:00 AM');
+		expect(formatDayEntryTime(entry({ end_at: null }), '2026-12-19')).toBe('9:00 AM');
+		expect(formatDayEntryTime(entry({ all_day: true }), '2026-12-19')).toBe('All day');
+	});
+
+	it('reports unaccounted time between entries, but not short hops, overlaps or all-day visits', () => {
+		const at = (start_at: string) => entry({ start_at });
+
+		expect(dayGapSeconds(entry(), at('2026-12-19T18:30:00Z'))).toBe(9000);
+		expect(dayGapSeconds(entry(), at('2026-12-19T16:02:00Z'))).toBe(0);
+		expect(dayGapSeconds(entry(), at('2026-12-19T15:30:00Z'))).toBe(0);
+		expect(dayGapSeconds(entry({ all_day: true }), at('2026-12-19T18:30:00Z'))).toBe(0);
+	});
+
+	it('shares one pin between returns to a place, but keeps stops to review apart', () => {
+		const morning = entry({ key: 'home-am' });
+		const lunch = entry({ key: 'lunch', latitude: 41.9 });
+		const evening = entry({ key: 'home-pm' });
+		const pending = entry({ key: 'todo', status: 'pending', stop_id: 's1' });
+		const nowhere = entry({ key: 'nowhere', latitude: null, longitude: null });
+
+		expect(
+			dayPins([morning, lunch, evening, pending, nowhere]).map((pin) => pin.map((e) => e.key))
+		).toEqual([['home-am', 'home-pm'], ['lunch'], ['todo']]);
 	});
 });

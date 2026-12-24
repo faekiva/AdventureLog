@@ -2,7 +2,7 @@
 
 ``client`` calls Dawarich, ``stops`` detects stops in raw points, ``places`` builds the picker's
 candidate list and initial guess, ``confirm`` creates Locations and Visits, ``scan`` keeps the
-pending review queue.
+pending review queue, ``day`` lists what is already known about one day.
 """
 
 from .client import DawarichClient, normalize_server_url, normalize_point, validate_dawarich_connection
@@ -17,6 +17,7 @@ from .daily import (
     daily_place_days,
     daily_places_for,
 )
+from .day import day_entries
 from .confirm import (
     CHOICES,
     CHOICE_IGNORE,
@@ -73,7 +74,7 @@ __all__ = [
     'GAP_MIN_DURATION_S', 'StopConfirmError', 'StopDuplicateError', 'TrackPoint',
     'VISITED_GUESS_RADIUS_M', 'WIDENED_RADIUS_M', 'absorbed_by_daily_place', 'accuracy_margin',
     'candidates_response', 'claims_for_scan', 'clamp_radius', 'confirm_all_preselected',
-    'confirm_stop', 'create_daily_place_visits', 'create_location_via_quick_add', 'daily_place_days',
+    'confirm_stop', 'create_daily_place_visits', 'create_location_via_quick_add', 'daily_place_days', 'day_entries',
     'daily_places_for', 'detect_stops', 'distance_m', 'find_existing_location_for_place',
     'list_pending_stops', 'nearby_candidates', 'normalize_point', 'normalize_server_url',
     'pending_stop_review_count', 'pending_stops_for_user', 'pick_initial_guess', 'scan_integration',

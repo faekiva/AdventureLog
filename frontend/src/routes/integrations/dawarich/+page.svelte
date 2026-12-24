@@ -3,6 +3,7 @@
 	import { addToast } from '#lib/toasts.js';
 	import { apiErrorMessage } from '#lib/api/index.js';
 	import CandidateList from '#lib/components/dawarich/CandidateList.svelte';
+	import DayStrip from '#lib/components/dawarich/DayStrip.svelte';
 	import StopMap from '#lib/components/dawarich/StopMap.svelte';
 	import StopQueue from '#lib/components/dawarich/StopQueue.svelte';
 	import {
@@ -15,6 +16,7 @@
 		stopAfter,
 		stopsNear,
 		type DawarichCandidate,
+		type DawarichDayEntry,
 		type DawarichStop
 	} from '#lib/dawarich.js';
 	import ArrowLeftIcon from '~icons/mdi/chevron-left';
@@ -53,6 +55,12 @@
 	// One stop is reviewed at a time; no active stop means the whole queue is shown.
 	let activeId = $state<string | null>(null);
 	let hoveredKey = $state<string | null>(null);
+	/** What else is known per day; a day is read again whenever one of its stops is shown. */
+	let days = $state<Record<string, DawarichDayEntry[]>>({});
+	let dayFailed = $state(false);
+	let latestDayLookup = 0;
+	/** An entry of the day the map shows along with the stop, or 'day' for the whole day. */
+	let focus = $state<string | null>(null);
 	let extra = $state<'new' | 'ignore' | null>(null);
 	/** Phones only: the map takes the room of the place list. */
 	let mapExpanded = $state(false);
@@ -61,7 +69,26 @@
 	const active = $derived(stops[activeIndex] ?? null);
 	const guessCount = $derived(stops.filter((s) => guesses[s.id]).length);
 
+	async function loadDay(date: string) {
+		const lookup = ++latestDayLookup;
+		dayFailed = false;
+		try {
+			const res = await fetch(`/api/integrations/dawarich/days/${date}/`);
+			if (!res.ok) throw new Error(`Day request failed: ${res.status}`);
+			const data = await res.json();
+			if (latestDayLookup === lookup) days[date] = data.entries;
+		} catch {
+			if (latestDayLookup === lookup) dayFailed = true;
+		}
+	}
+
 	function openStop(stopId: string | null) {
+		const stop = stops.find((s) => s.id === stopId);
+		if (stop) loadDay(stop.date);
+		// The day can hold a stop queued by a sync since this page loaded.
+		else if (stopId) loadStops();
+		// Looking at a whole day survives stepping through that day's stops.
+		if (focus !== 'day' || stop?.date !== active?.date) focus = null;
 		activeId = stopId;
 		hoveredKey = null;
 		extra = null;
@@ -107,6 +134,7 @@
 			lastSyncError = data.last_sync_error ?? '';
 			for (const stop of stops) applyStop(stop);
 			if (!stops.some((s) => s.id === activeId)) openStop(stops[0]?.id ?? null);
+			else if (active) loadDay(active.date);
 		} catch {
 			error = 'Could not load stops from Dawarich.';
 		} finally {
@@ -160,6 +188,7 @@
 
 	function removeStop(stopId: string) {
 		if (activeId === stopId) openStop(stopAfter(stops, stopId));
+		else if (active) loadDay(active.date);
 		stops = stops.filter((s) => s.id !== stopId);
 	}
 
@@ -338,32 +367,50 @@
 >
 	{#if stops.length > 0}
 		<div
-			class="relative min-h-0 min-w-0 md:order-2 md:h-full md:flex-1 {mapExpanded
+			class="flex min-h-0 min-w-0 flex-col md:order-2 md:h-full md:flex-1 {mapExpanded
 				? 'flex-1'
-				: 'h-[42%] shrink-0'}"
+				: active
+					? 'h-[46%] shrink-0'
+					: 'h-[42%] shrink-0'}"
 		>
-			<StopMap
-				{stops}
-				stop={active}
-				candidates={active ? (lists[active.id] ?? []) : []}
-				selected={active ? selected[active.id] : null}
-				radiusM={active ? radii[active.id] : DEFAULT_RADIUS_M}
-				bind:hoveredKey
-				sizeKey={mapExpanded}
-				onselect={(candidate) => active && (selected[active.id] = candidate)}
-				onopenstop={openStop}
-			/>
-			<button
-				type="button"
-				class="btn btn-sm absolute top-3 left-3 z-20 shadow-md md:hidden"
-				onclick={() => (mapExpanded = !mapExpanded)}
-			>
-				{#if mapExpanded}
-					<CollapseIcon class="h-4 w-4" /> Show list
-				{:else}
-					<ExpandIcon class="h-4 w-4" /> Bigger map
-				{/if}
-			</button>
+			<div class="relative min-h-0 flex-1">
+				<StopMap
+					{stops}
+					stop={active}
+					candidates={active ? (lists[active.id] ?? []) : []}
+					selected={active ? selected[active.id] : null}
+					radiusM={active ? radii[active.id] : DEFAULT_RADIUS_M}
+					dayEntries={active ? (days[active.date] ?? []) : []}
+					{focus}
+					bind:hoveredKey
+					sizeKey={[mapExpanded, active !== null]}
+					onselect={(candidate) => active && (selected[active.id] = candidate)}
+					onopenstop={openStop}
+				/>
+				<button
+					type="button"
+					class="btn btn-sm absolute top-3 left-3 z-20 shadow-md md:hidden"
+					onclick={() => (mapExpanded = !mapExpanded)}
+				>
+					{#if mapExpanded}
+						<CollapseIcon class="h-4 w-4" /> Show list
+					{:else}
+						<ExpandIcon class="h-4 w-4" /> Bigger map
+					{/if}
+				</button>
+			</div>
+			{#if active}
+				<DayStrip
+					date={active.date}
+					entries={days[active.date]}
+					currentStopId={active.id}
+					picks={selected}
+					failed={dayFailed}
+					bind:focus
+					bind:hoveredKey
+					onopenstop={openStop}
+				/>
+			{/if}
 		</div>
 	{/if}
 

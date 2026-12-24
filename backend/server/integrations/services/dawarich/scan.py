@@ -63,6 +63,10 @@ def ignored_spots_for(user):
     return list(DawarichIgnoredSpot.objects.filter(user=user))
 
 
+def is_stop_in_ignored_spot(stop, ignored_spots) -> bool:
+    return _point_is_ignored(stop.latitude, stop.longitude, ignored_spots)
+
+
 def is_point_ignored(user, lat: float, lon: float) -> bool:
     return _point_is_ignored(lat, lon, ignored_spots_for(user))
 
@@ -251,7 +255,7 @@ def pending_stops_for_user(user, radius_m=DEFAULT_RADIUS_M) -> list[DawarichStop
     radius_m = clamp_radius(radius_m)
     ignored = ignored_spots_for(user)
     stops = DawarichStop.objects.filter(user=user, status=DawarichStop.PENDING).order_by('start_at')
-    return [stop for stop in stops if not _point_is_ignored(stop.latitude, stop.longitude, ignored)]
+    return [stop for stop in stops if not is_stop_in_ignored_spot(stop, ignored)]
 
 
 def pending_stop_review_count(user) -> int:

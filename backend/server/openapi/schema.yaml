@@ -6462,6 +6462,56 @@ paths:
           description: You can see this resource but may not do this to it (`permission_denied`).
         '404':
           description: You have not connected Dawarich (`dawarich.not_connected`).
+  /api/integrations/dawarich/days/{day}/:
+    get:
+      operationId: dawarich_day
+      description: |-
+        Your visits on that local day and the Dawarich stops that did not become one, in time
+        order. Dawarich itself is not asked.
+      summary: List what is already known about one day
+      parameters:
+      - in: path
+        name: day
+        schema:
+          type: string
+          format: date
+        description: The local day, like 2026-12-19.
+        required: true
+      tags:
+      - Integrations
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DawarichDay'
+          description: ''
+        '400':
+          description: Not a date.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: You can see this resource but may not do this to it (`permission_denied`).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The resource does not exist, or you cannot see it (`not_found`).
   /api/integrations/dawarich/stops/:
     get:
       operationId: dawarich_stops
@@ -15272,6 +15322,86 @@ components:
           description: Defaults to America/Chicago.
       required:
       - choice
+    DawarichDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/DawarichDayEntry'
+      required:
+      - date
+      - entries
+    DawarichDayEntry:
+      type: object
+      properties:
+        key:
+          type: string
+          description: Unique within the day.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DawarichDayEntryStatusEnum'
+          description: |-
+            `visited` is a visit; the others are Dawarich stops that did not become one.
+
+            * `visited` - visited
+            * `pending` - pending
+            * `skipped` - skipped
+            * `ignored` - ignored
+        stop_id:
+          type: string
+          format: uuid
+          nullable: true
+        location_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          description: The visited place; blank for a stop.
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+          nullable: true
+        all_day:
+          type: boolean
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - all_day
+      - end_at
+      - key
+      - latitude
+      - location_id
+      - longitude
+      - name
+      - start_at
+      - status
+      - stop_id
+    DawarichDayEntryStatusEnum:
+      enum:
+      - visited
+      - pending
+      - skipped
+      - ignored
+      type: string
+      description: |-
+        * `visited` - visited
+        * `pending` - pending
+        * `skipped` - skipped
+        * `ignored` - ignored
     DawarichIntegration:
       type: object
       properties:

@@ -1,5 +1,6 @@
 /** Pure helpers for the Dawarich stop review page and picker. */
 
+import type { Schemas } from '#lib/api/index.js';
 import { circlePolygon } from '#lib/map/circleGeoJson.js';
 
 export type DawarichCandidate = {
@@ -30,6 +31,9 @@ export type DawarichStop = {
 	preselected_key: string | null;
 	status: string;
 };
+
+/** A visit on a day, or a stop on it that never became one. */
+export type DawarichDayEntry = Schemas['DawarichDayEntry'];
 
 export type DawarichIntegration = {
 	id: string;
@@ -201,4 +205,66 @@ export function candidateGeoJson(candidates: DawarichCandidate[]) {
 				}
 			}))
 	};
+}
+
+/** What to call a day's entry: its place, the pick so far for a stop, or what became of it. */
+export function dayEntryName(
+	entry: DawarichDayEntry,
+	picks: Record<string, DawarichCandidate | null> = {}
+): string {
+	if (entry.status === 'skipped') return 'Skipped stop';
+	if (entry.status === 'ignored') return 'Ignored spot';
+	if (entry.status === 'pending') {
+		return (entry.stop_id && picks[entry.stop_id]?.name) || 'Unknown place';
+	}
+	return entry.name;
+}
+
+/** When an entry was, naming the weekday for an end that falls outside the day shown. */
+export function formatDayEntryTime(
+	entry: DawarichDayEntry,
+	day: string,
+	timeZone = 'America/Chicago'
+): string {
+	if (entry.all_day) return 'All day';
+	const time = (iso: string) => {
+		const date = new Date(iso);
+		const localDay = new Intl.DateTimeFormat('en-CA', { timeZone }).format(date);
+		if (localDay === day) return formatStopTime(iso, timeZone);
+		const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone }).format(date);
+		return `${weekday} ${formatStopTime(iso, timeZone)}`;
+	};
+	if (!entry.end_at || entry.end_at === entry.start_at) return time(entry.start_at);
+	return `${time(entry.start_at)} – ${time(entry.end_at)}`;
+}
+
+/** Time nobody accounted for between two entries; short hops and overlaps are not worth a mention. */
+export function dayGapSeconds(
+	before: DawarichDayEntry,
+	after: DawarichDayEntry,
+	minimum = 300
+): number {
+	if (before.all_day || after.all_day) return 0;
+	const seconds =
+		(Date.parse(after.start_at) - Date.parse(before.end_at ?? before.start_at)) / 1000;
+	return seconds >= minimum ? seconds : 0;
+}
+
+type PlacedDayEntry = DawarichDayEntry & LatLng;
+
+/** A day's entries that have a position. */
+export function placedEntries(entries: DawarichDayEntry[]): PlacedDayEntry[] {
+	return entries.filter((e): e is PlacedDayEntry => e.latitude !== null && e.longitude !== null);
+}
+
+/** A day's entries as map pins: returning to a place on the same day shares its pin. */
+export function dayPins(entries: DawarichDayEntry[], sameSpotM = 60): PlacedDayEntry[][] {
+	const pins: PlacedDayEntry[][] = [];
+	for (const entry of placedEntries(entries)) {
+		const pin = pins.find(([first]) => distanceM(first, entry) <= sameSpotM);
+		// A stop still to review keeps a pin of its own, so it can be opened.
+		if (pin && entry.status !== 'pending' && pin[0].status !== 'pending') pin.push(entry);
+		else pins.push([entry]);
+	}
+	return pins;
 }

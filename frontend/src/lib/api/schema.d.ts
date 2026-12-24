@@ -1849,6 +1849,27 @@ export interface paths {
         patch: operations["integrations_dawarich_partial_update"];
         trace?: never;
     };
+    "/api/integrations/dawarich/days/{day}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what is already known about one day
+         * @description Your visits on that local day and the Dawarich stops that did not become one, in time
+         *     order. Dawarich itself is not asked.
+         */
+        get: operations["dawarich_day"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/integrations/dawarich/stops/": {
         parameters: {
             query?: never;
@@ -4973,6 +4994,47 @@ export interface components {
             /** @description Defaults to America/Chicago. */
             timezone?: string;
         };
+        DawarichDay: {
+            /** Format: date */
+            date: string;
+            entries: components["schemas"]["DawarichDayEntry"][];
+        };
+        DawarichDayEntry: {
+            /** @description Unique within the day. */
+            key: string;
+            /**
+             * @description `visited` is a visit; the others are Dawarich stops that did not become one.
+             *
+             *     * `visited` - visited
+             *     * `pending` - pending
+             *     * `skipped` - skipped
+             *     * `ignored` - ignored
+             */
+            status: components["schemas"]["DawarichDayEntryStatusEnum"];
+            /** Format: uuid */
+            stop_id: string | null;
+            /** Format: uuid */
+            location_id: string | null;
+            /** @description The visited place; blank for a stop. */
+            name: string;
+            /** Format: date-time */
+            start_at: string;
+            /** Format: date-time */
+            end_at: string | null;
+            all_day: boolean;
+            /** Format: double */
+            latitude: number | null;
+            /** Format: double */
+            longitude: number | null;
+        };
+        /**
+         * @description * `visited` - visited
+         *     * `pending` - pending
+         *     * `skipped` - skipped
+         *     * `ignored` - ignored
+         * @enum {string}
+         */
+        DawarichDayEntryStatusEnum: "visited" | "pending" | "skipped" | "ignored";
         DawarichIntegration: {
             /** Format: uuid */
             readonly id: string;
@@ -14695,6 +14757,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    dawarich_day: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The local day, like 2026-12-19. */
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DawarichDay"];
+                };
+            };
+            /** @description Not a date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You can see this resource but may not do this to it (`permission_denied`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The resource does not exist, or you cannot see it (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

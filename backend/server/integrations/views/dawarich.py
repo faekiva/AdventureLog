@@ -1,6 +1,7 @@
 """Dawarich integration views: connect, review detected stops, confirm choices."""
 
 import logging
+from datetime import date
 
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers, status, viewsets
@@ -21,6 +22,7 @@ from integrations.services.dawarich import (
     clamp_radius,
     confirm_all_preselected,
     confirm_stop,
+    day_entries,
     list_pending_stops,
     sync_integration,
     validate_dawarich_connection,
@@ -31,6 +33,7 @@ logger = logging.getLogger(__name__)
 _NOT_CONNECTED = OpenApiResponse(description='You have not connected Dawarich (`dawarich.not_connected`).')
 _CHECK_FAILED = OpenApiResponse(description='The server could not be reached with these details '
                                 '(`dawarich.connection_failed`).')
+DAY_PARAM = OpenApiParameter('day', date, OpenApiParameter.PATH, description='The local day, like 2026-12-19.')
 STOP_ID_PARAM = OpenApiParameter('stop_id', str, OpenApiParameter.PATH, description='The detected stop id.')
 
 
@@ -46,6 +49,27 @@ class DawarichConfirmSerializer(serializers.Serializer):
     radius_m = serializers.FloatField(required=False, min_value=1, max_value=5000,
                                       help_text='For `ignore`: how wide the ignored spot is.')
     timezone = serializers.CharField(required=False, help_text='Defaults to America/Chicago.')
+
+
+class DawarichDayEntrySerializer(serializers.Serializer):
+    key = serializers.CharField(help_text='Unique within the day.')
+    status = serializers.ChoiceField(
+        choices=['visited', 'pending', 'skipped', 'ignored'],
+        help_text='`visited` is a visit; the others are Dawarich stops that did not become one.',
+    )
+    stop_id = serializers.UUIDField(allow_null=True)
+    location_id = serializers.UUIDField(allow_null=True)
+    name = serializers.CharField(allow_blank=True, help_text='The visited place; blank for a stop.')
+    start_at = serializers.DateTimeField()
+    end_at = serializers.DateTimeField(allow_null=True)
+    all_day = serializers.BooleanField()
+    latitude = serializers.FloatField(allow_null=True)
+    longitude = serializers.FloatField(allow_null=True)
+
+
+class DawarichDaySerializer(serializers.Serializer):
+    date = serializers.DateField()
+    entries = DawarichDayEntrySerializer(many=True)
 
 
 class DawarichViewSet(viewsets.GenericViewSet):
@@ -181,6 +205,25 @@ class DawarichViewSet(viewsets.GenericViewSet):
             'last_synced_at': integration.last_synced_at.isoformat() if integration.last_synced_at else None,
             'last_sync_error': integration.last_sync_error or '',
         })
+
+    @extend_schema(
+        parameters=[DAY_PARAM],
+        responses={200: DawarichDaySerializer, 400: OpenApiResponse(description='Not a date.')},
+    )
+    @action(detail=False, methods=['get'], url_path=r'days/(?P<day>[^/.]+)')
+    def day(self, request, day=None):
+        """
+        List what is already known about one day
+
+        Your visits on that local day and the Dawarich stops that did not become one, in time
+        order. Dawarich itself is not asked.
+        """
+        try:
+            parsed = date.fromisoformat(day)
+        except ValueError:
+            raise APIError('Use a date like 2026-12-19.', code='invalid', status=status.HTTP_400_BAD_REQUEST)
+        entries = day_entries(request.user, parsed)
+        return Response(DawarichDaySerializer({'date': parsed, 'entries': entries}).data)
 
     @extend_schema(
         parameters=[STOP_ID_PARAM],
