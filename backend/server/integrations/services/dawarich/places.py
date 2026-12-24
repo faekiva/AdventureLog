@@ -11,7 +11,7 @@ import math
 from datetime import datetime, timezone as dt_timezone
 
 from django.contrib.gis.geos import Polygon
-from django.db.models import Count, Max, Q
+from django.db.models import Count, F, Max, Q
 
 from adventures.models import LocalPlace, Location
 from adventures.services.places.local_source import normalize_query
@@ -24,6 +24,8 @@ VISITED_GUESS_RADIUS_M = 100.0
 REUSE_LOCATION_RADIUS_M = 50.0
 MAX_LOCAL_SCAN = 500
 MAX_SEARCH_RESULTS = 30
+# A stop's place is where the user was, and the table holds millions of rows across regions.
+LOCAL_SEARCH_RADIUS_M = 10_000.0
 
 
 def _bbox(lat: float, lon: float, radius_m: float):
@@ -131,14 +133,19 @@ def own_location_candidates(user, lat: float, lon: float, radius_m: float) -> li
     return candidates
 
 
-def local_place_candidates(lat: float, lon: float, radius_m: float) -> list[dict]:
+def _nearest_local_places(lat: float, lon: float, radius_m: float):
+    """Local places in the box around the point, nearest first, so a slice keeps the closest."""
     lat_min, lat_max, lon_min, lon_max = _bbox(lat, lon, radius_m)
-    rows = list(
-        LocalPlace.objects.filter(
-            latitude__range=(lat_min, lat_max),
-            longitude__range=(lon_min, lon_max),
-        )[:MAX_LOCAL_SCAN]
-    )
+    north = F('latitude') - lat
+    east = (F('longitude') - lon) * math.cos(math.radians(lat))
+    return LocalPlace.objects.filter(
+        latitude__range=(lat_min, lat_max),
+        longitude__range=(lon_min, lon_max),
+    ).order_by(north * north + east * east, 'place_id')
+
+
+def local_place_candidates(lat: float, lon: float, radius_m: float) -> list[dict]:
+    rows = _nearest_local_places(lat, lon, radius_m)[:MAX_LOCAL_SCAN]
     candidates = []
     for place in rows:
         if distance_m(lat, lon, place.latitude, place.longitude) > radius_m:
@@ -174,22 +181,22 @@ def _search_own_locations(user, query: str, stop_lat: float, stop_lon: float) ->
 
 
 def _search_local_places(query: str, stop_lat: float, stop_lon: float) -> list[dict]:
-    normalized = normalize_query(query)
-    if not normalized:
+    """Name matches near the stop, nearest first; address matches when no name matches."""
+    tokens = normalize_query(query).split()
+    if not tokens:
         return []
-    tokens = [token for token in normalized.split() if token]
-    qs = LocalPlace.objects.all()
-    for token in tokens:
-        qs = qs.filter(name_normalized__contains=token)
-    rows = list(qs[:MAX_LOCAL_SCAN])
-    if not rows:
-        qs = LocalPlace.objects.all()
+    nearby = _nearest_local_places(stop_lat, stop_lon, LOCAL_SEARCH_RADIUS_M)
+    for lookup in ('name_normalized__contains', 'address__icontains'):
+        matches = nearby
         for token in tokens:
-            qs = qs.filter(address__icontains=token)
-        rows = list(qs[:MAX_LOCAL_SCAN])
-    candidates = [local_place_candidate(place, stop_lat, stop_lon) for place in rows]
-    candidates.sort(key=lambda c: (c['distance_m'] if c['distance_m'] is not None else float('inf'), c['name'].lower()))
-    return candidates[:MAX_SEARCH_RESULTS]
+            matches = matches.filter(**{lookup: token})
+        # Ids first: `localplace_search_idx` answers this without reading the table, which is
+        # what keeps a search fast where a city's rows are spread over the whole table.
+        ids = list(matches.values_list('place_id', flat=True)[:MAX_SEARCH_RESULTS])
+        if ids:
+            rows = LocalPlace.objects.filter(place_id__in=ids)
+            return [local_place_candidate(place, stop_lat, stop_lon) for place in rows]
+    return []
 
 
 def search_candidates(user, lat: float, lon: float, query: str) -> list[dict]:

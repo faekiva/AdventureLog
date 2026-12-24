@@ -32,6 +32,12 @@ class LocalPlace(models.Model):
         db_table = 'adventures_localplace'
         indexes = [
             models.Index(fields=['latitude', 'longitude'], name='adventures__latitud_4a05b2_idx'),
+            # Searching names and addresses around a point without reading the table.
+            models.Index(
+                fields=['latitude', 'longitude'],
+                include=['name_normalized', 'address', 'place_id'],
+                name='localplace_search_idx',
+            ),
         ]
 
     def __str__(self):
