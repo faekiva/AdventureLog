@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
 	candidateChoice,
+	candidateGeoJson,
 	distanceM,
 	formatDistance,
 	formatDuration,
 	formatStopDate,
 	formatStopTime,
 	nextSelection,
+	queueBounds,
+	stopAfter,
+	stopBounds,
 	stopsNear,
 	visitBadge,
 	type DawarichCandidate,
@@ -112,5 +116,62 @@ describe('refresh after a confirm', () => {
 
 		expect(nextSelection(current, [], null)?.key).toBe('location:gone');
 		expect(nextSelection(null, [], null)).toBeNull();
+	});
+});
+
+describe('reviewing one stop at a time', () => {
+	const stop = (id: string, latitude = 41.88, longitude = -87.62) =>
+		({ id, latitude, longitude }) as DawarichStop;
+	const queue = [stop('a'), stop('b'), stop('c')];
+
+	it('moves on to the following stop when one is confirmed', () => {
+		expect(stopAfter(queue, 'a')).toBe('b');
+		expect(stopAfter(queue, 'b')).toBe('c');
+	});
+
+	it('steps back when the last stop is confirmed, and ends with the queue', () => {
+		expect(stopAfter(queue, 'c')).toBe('b');
+		expect(stopAfter([stop('only')], 'only')).toBeNull();
+	});
+
+	it('shows the whole search circle around the stop', () => {
+		const [[west, south], [east, north]] = stopBounds(stop('a'), 250);
+		const at = (latitude: number, longitude: number) => ({ latitude, longitude });
+
+		expect(distanceM(at(south, -87.62), at(north, -87.62))).toBeCloseTo(500, -1);
+		expect(distanceM(at(41.88, west), at(41.88, east))).toBeCloseTo(500, -1);
+	});
+
+	it('stretches the view to a selected place outside the circle', () => {
+		const far = { ...candidate, latitude: 41.95, longitude: -87.7 };
+		const [[west], [east, north]] = stopBounds(stop('a'), 250, far);
+
+		expect(west).toBe(-87.7);
+		expect(north).toBe(41.95);
+		expect(east).toBeGreaterThan(-87.62);
+	});
+
+	it('shows every stop of the queue, and nothing when there are none', () => {
+		const [[west, south], [east, north]] = queueBounds([
+			stop('chicago', 41.88, -87.62),
+			stop('seattle', 47.61, -122.33)
+		])!;
+
+		expect(west).toBeLessThan(-122.33);
+		expect(east).toBeGreaterThan(-87.62);
+		expect(south).toBeLessThan(41.88);
+		expect(north).toBeGreaterThan(47.61);
+		expect(queueBounds([])).toBeNull();
+	});
+
+	it('maps candidates that have a position, own places labelled first', () => {
+		const own = { ...candidate, key: 'location:own', distance_m: 200 };
+		const local = { ...candidate, key: 'local:near', source: 'local' as const, distance_m: 5 };
+		const nowhere = { ...candidate, key: 'location:nowhere', latitude: null, longitude: null };
+		const { features } = candidateGeoJson([local, own, nowhere]);
+
+		expect(features.map((f) => f.properties.key)).toEqual(['local:near', 'location:own']);
+		expect(features[1].properties.rank).toBeLessThan(features[0].properties.rank);
+		expect(features[0].geometry.coordinates).toEqual([-87.6, 41.9]);
 	});
 });

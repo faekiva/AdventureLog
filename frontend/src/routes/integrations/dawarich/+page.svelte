@@ -2,7 +2,9 @@
 	import { onMount } from 'svelte';
 	import { addToast } from '#lib/toasts.js';
 	import { apiErrorMessage } from '#lib/api/index.js';
+	import CandidateList from '#lib/components/dawarich/CandidateList.svelte';
 	import StopMap from '#lib/components/dawarich/StopMap.svelte';
+	import StopQueue from '#lib/components/dawarich/StopQueue.svelte';
 	import {
 		candidateChoice,
 		formatDistance,
@@ -10,11 +12,21 @@
 		formatStopDate,
 		formatStopTime,
 		nextSelection,
+		stopAfter,
 		stopsNear,
-		visitBadge,
 		type DawarichCandidate,
 		type DawarichStop
 	} from '#lib/dawarich.js';
+	import ArrowLeftIcon from '~icons/mdi/chevron-left';
+	import ArrowRightIcon from '~icons/mdi/chevron-right';
+	import DotsIcon from '~icons/mdi/dots-horizontal';
+	import ExpandIcon from '~icons/mdi/arrow-expand-vertical';
+	import CollapseIcon from '~icons/mdi/arrow-collapse-vertical';
+	import ListIcon from '~icons/mdi/format-list-bulleted';
+	import SyncIcon from '~icons/mdi/sync';
+
+	const DEFAULT_RADIUS_M = 250;
+	const WIDE_RADIUS_M = 500;
 
 	let stops = $state<DawarichStop[]>([]);
 	let loading = $state(true);
@@ -29,12 +41,36 @@
 
 	let lists = $state<Record<string, DawarichCandidate[]>>({});
 	let selected = $state<Record<string, DawarichCandidate | null>>({});
+	let guesses = $state<Record<string, DawarichCandidate | null>>({});
 	let radii = $state<Record<string, number>>({});
 	let queries = $state<Record<string, string>>({});
 	let newNames = $state<Record<string, string>>({});
 	let ignoreRadii = $state<Record<string, number>>({});
 	let duplicates = $state<Record<string, DuplicateOffer>>({});
 	let searchTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+	let latestLookup: Record<string, number> = {};
+
+	// One stop is reviewed at a time; no active stop means the whole queue is shown.
+	let activeId = $state<string | null>(null);
+	let hoveredKey = $state<string | null>(null);
+	let extra = $state<'new' | 'ignore' | null>(null);
+	/** Phones only: the map takes the room of the place list. */
+	let mapExpanded = $state(false);
+
+	const activeIndex = $derived(stops.findIndex((s) => s.id === activeId));
+	const active = $derived(stops[activeIndex] ?? null);
+	const guessCount = $derived(stops.filter((s) => guesses[s.id]).length);
+
+	function openStop(stopId: string | null) {
+		activeId = stopId;
+		hoveredKey = null;
+		extra = null;
+	}
+
+	function step(offset: number) {
+		const next = stops[activeIndex + offset];
+		if (next) openStop(next.id);
+	}
 
 	type DuplicateOffer = {
 		id: string;
@@ -44,12 +80,13 @@
 
 	function applyStop(stop: DawarichStop) {
 		lists[stop.id] = stop.candidates;
-		radii[stop.id] = stop.radius_m || 250;
+		radii[stop.id] = stop.radius_m || DEFAULT_RADIUS_M;
 		queries[stop.id] = '';
 		ignoreRadii[stop.id] = 100;
 		newNames[stop.id] = '';
 		delete duplicates[stop.id];
-		selected[stop.id] = stop.candidates.find((c) => c.key === stop.preselected_key) ?? null;
+		guesses[stop.id] = stop.candidates.find((c) => c.key === stop.preselected_key) ?? null;
+		selected[stop.id] = guesses[stop.id];
 	}
 
 	async function loadStops() {
@@ -57,7 +94,7 @@
 		error = '';
 		errorCode = '';
 		try {
-			const res = await fetch('/api/integrations/dawarich/stops/?radius=250');
+			const res = await fetch(`/api/integrations/dawarich/stops/?radius=${DEFAULT_RADIUS_M}`);
 			const data = await res.json();
 			if (!res.ok) {
 				error = apiErrorMessage(data, 'Could not load stops from Dawarich.');
@@ -69,6 +106,7 @@
 			lastSyncedAt = data.last_synced_at ?? null;
 			lastSyncError = data.last_sync_error ?? '';
 			for (const stop of stops) applyStop(stop);
+			if (!stops.some((s) => s.id === activeId)) openStop(stops[0]?.id ?? null);
 		} catch {
 			error = 'Could not load stops from Dawarich.';
 		} finally {
@@ -78,7 +116,10 @@
 
 	async function refreshCandidates(stopId: string) {
 		const q = (queries[stopId] || '').trim();
-		const radius = radii[stopId] || 250;
+		const radius = radii[stopId] || DEFAULT_RADIUS_M;
+		// Answers can arrive out of order while typing; only the newest one counts.
+		const lookup = (latestLookup[stopId] ?? 0) + 1;
+		latestLookup[stopId] = lookup;
 		const url = `/api/integrations/dawarich/stops/${stopId}/candidates/?radius=${radius}${
 			q ? `&q=${encodeURIComponent(q)}` : ''
 		}`;
@@ -86,6 +127,7 @@
 		try {
 			const res = await fetch(url);
 			const data = await res.json();
+			if (latestLookup[stopId] !== lookup) return;
 			if (!res.ok) {
 				addToast('error', apiErrorMessage(data, 'Could not load candidates.'));
 				return;
@@ -93,16 +135,20 @@
 			lists[stopId] = data.candidates ?? [];
 			if (!q) {
 				selected[stopId] = nextSelection(selected[stopId], lists[stopId], data.preselected_key);
+				// "Confirm all" works on the default circle, so the guess shown is that one.
+				if (radius === DEFAULT_RADIUS_M) {
+					guesses[stopId] = lists[stopId].find((c) => c.key === data.preselected_key) ?? null;
+				}
 			}
 		} catch {
 			addToast('error', 'Could not load candidates.');
 		} finally {
-			loadingId = null;
+			if (latestLookup[stopId] === lookup && loadingId === stopId) loadingId = null;
 		}
 	}
 
-	function widen(stopId: string) {
-		radii[stopId] = 500;
+	function setRadius(stopId: string, radius: number) {
+		radii[stopId] = radius;
 		refreshCandidates(stopId);
 	}
 
@@ -113,6 +159,7 @@
 	}
 
 	function removeStop(stopId: string) {
+		if (activeId === stopId) openStop(stopAfter(stops, stopId));
 		stops = stops.filter((s) => s.id !== stopId);
 	}
 
@@ -208,7 +255,7 @@
 			const res = await fetch('/api/integrations/dawarich/stops/confirm-all/', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ radius: 250 })
+				body: JSON.stringify({ radius: DEFAULT_RADIUS_M })
 			});
 			const data = await res.json();
 			if (res.ok) {
@@ -255,278 +302,357 @@
 		if (!value) return 'Never synced';
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return 'Never synced';
-		return `Last synced ${date.toLocaleString()}`;
+		const today = date.toDateString() === new Date().toDateString();
+		return `Synced ${date.toLocaleString([], {
+			...(today ? {} : { month: 'short', day: 'numeric' }),
+			hour: 'numeric',
+			minute: '2-digit'
+		})}`;
 	}
 
-	onMount(loadStops);
+	// The navbar's height depends on the screen width; filling exactly what is left under it
+	// keeps the page itself from scrolling behind the map.
+	let workspaceEl: HTMLDivElement | undefined = $state();
+	let workspaceTop = $state(64);
+
+	function measureTop() {
+		if (workspaceEl) workspaceTop = workspaceEl.getBoundingClientRect().top + window.scrollY;
+	}
+
+	onMount(() => {
+		measureTop();
+		loadStops();
+	});
 </script>
 
 <svelte:head>
 	<title>Dawarich stops · AdventureLog</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
-	<div class="flex flex-wrap items-start justify-between gap-4">
-		<div>
-			<h1 class="text-2xl font-bold">Dawarich stops</h1>
-			<p class="text-base-content/70">
-				Pick the place for each detected stop. Your choice becomes an AdventureLog visit.
-			</p>
-		</div>
-		<div class="flex flex-wrap gap-2">
-			<a href="/settings" class="btn btn-ghost btn-sm">Settings</a>
-			<button type="button" class="btn btn-outline btn-sm" onclick={loadStops} disabled={loading}>
-				Refresh
-			</button>
+<svelte:window onresize={measureTop} />
+
+<div
+	bind:this={workspaceEl}
+	class="flex min-h-[26rem] w-full flex-col md:flex-row"
+	style:height="calc(100dvh - {workspaceTop}px)"
+>
+	{#if stops.length > 0}
+		<div
+			class="relative min-h-0 min-w-0 md:order-2 md:h-full md:flex-1 {mapExpanded
+				? 'flex-1'
+				: 'h-[42%] shrink-0'}"
+		>
+			<StopMap
+				{stops}
+				stop={active}
+				candidates={active ? (lists[active.id] ?? []) : []}
+				selected={active ? selected[active.id] : null}
+				radiusM={active ? radii[active.id] : DEFAULT_RADIUS_M}
+				bind:hoveredKey
+				sizeKey={mapExpanded}
+				onselect={(candidate) => active && (selected[active.id] = candidate)}
+				onopenstop={openStop}
+			/>
 			<button
 				type="button"
-				class="btn btn-secondary btn-sm"
-				onclick={syncNow}
-				disabled={syncing || loading}
+				class="btn btn-sm absolute top-3 left-3 z-20 shadow-md md:hidden"
+				onclick={() => (mapExpanded = !mapExpanded)}
 			>
-				{syncing ? 'Syncing…' : 'Sync now'}
+				{#if mapExpanded}
+					<CollapseIcon class="h-4 w-4" /> Show list
+				{:else}
+					<ExpandIcon class="h-4 w-4" /> Bigger map
+				{/if}
 			</button>
-			{#if stops.length > 0}
-				<button
-					type="button"
-					class="btn btn-primary btn-sm"
-					onclick={confirmAll}
-					disabled={confirmingAll || loading}
-				>
-					{confirmingAll ? 'Confirming…' : 'Confirm all preselected'}
+		</div>
+	{/if}
+
+	<section
+		class={[
+			'flex min-h-0 flex-col overflow-y-auto border-base-300 bg-base-100',
+			stops.length === 0
+				? 'flex-1'
+				: 'md:w-80 md:shrink-0 md:flex-none md:border-r lg:w-96 xl:w-[26rem]',
+			stops.length > 0 && (mapExpanded ? 'shrink-0' : 'flex-1')
+		]}
+	>
+		<header class="flex items-center gap-2 border-b border-base-300 px-4 py-2">
+			<div class="min-w-0 flex-1">
+				<h1 class="truncate font-bold">Dawarich stops</h1>
+				<p class="truncate text-xs text-base-content/70">
+					{stops.length > 0 ? `${stops.length} to review · ` : ''}{formatSyncTime(lastSyncedAt)}
+				</p>
+			</div>
+			{#if active}
+				<button type="button" class="btn btn-ghost btn-sm" onclick={() => openStop(null)}>
+					<ListIcon class="h-4 w-4" /> All stops
 				</button>
 			{/if}
-		</div>
-	</div>
-
-	<div class="flex flex-wrap items-center gap-3 text-sm text-base-content/70">
-		<span>{formatSyncTime(lastSyncedAt)}</span>
-		{#if lastSyncError}
-			<span class="text-error">Last sync error: {lastSyncError}</span>
-		{/if}
-	</div>
-
-	{#if error}
-		<div class="alert alert-error">
-			<span>{error}</span>
-			{#if errorCode === 'dawarich.not_connected'}
-				<a href="/settings" class="btn btn-sm">Connect Dawarich in Settings</a>
-			{/if}
-		</div>
-	{/if}
-
-	{#if loading}
-		<div class="flex items-center gap-3 py-10">
-			<span class="loading loading-spinner loading-md"></span>
-			<span>Reading points from Dawarich and detecting stops…</span>
-		</div>
-	{:else if !error && stops.length === 0}
-		<div class="rounded-2xl border border-base-300 bg-base-100 p-8 text-center">
-			<p class="text-lg font-medium">No stops to review</p>
-			<p class="text-base-content/70">
-				New stops will appear here after Dawarich records more points.
-			</p>
-		</div>
-	{/if}
-
-	<div class="space-y-4">
-		{#each stops as stop (stop.id)}
-			{@const candidates = lists[stop.id] ?? stop.candidates}
-			<article class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm">
-				<header
-					class="flex flex-wrap items-baseline justify-between gap-2 border-b border-base-200 pb-3"
+			<div class="dropdown dropdown-end">
+				<button type="button" class="btn btn-ghost btn-sm btn-square" aria-label="More actions">
+					{#if syncing}
+						<span class="loading loading-spinner loading-xs"></span>
+					{:else}
+						<DotsIcon class="h-5 w-5" />
+					{/if}
+				</button>
+				<ul
+					class="menu dropdown-content z-30 mt-1 w-52 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
 				>
+					<li>
+						<button type="button" onclick={syncNow} disabled={syncing || loading}>
+							{syncing ? 'Syncing…' : 'Sync now'}
+						</button>
+					</li>
+					<li><button type="button" onclick={loadStops} disabled={loading}>Refresh</button></li>
+					<li><a href="/settings">Settings</a></li>
+				</ul>
+			</div>
+		</header>
+
+		{#if lastSyncError}
+			<p class="px-4 py-2 text-sm text-error">Last sync error: {lastSyncError}</p>
+		{/if}
+		{#if error}
+			<div class="alert alert-error m-4">
+				<span>{error}</span>
+				{#if errorCode === 'dawarich.not_connected'}
+					<a href="/settings" class="btn btn-sm">Connect Dawarich in Settings</a>
+				{/if}
+			</div>
+		{/if}
+
+		{#if stops.length === 0}
+			{#if loading}
+				<div class="flex flex-1 items-center justify-center gap-3 p-6">
+					<span class="loading loading-spinner loading-md"></span>
+					<span>Loading stops…</span>
+				</div>
+			{:else if !error}
+				<div class="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
 					<div>
-						<h2 class="text-lg font-semibold">{formatStopDate(stop.date)}</h2>
-						<p class="text-sm text-base-content/70">
-							Arrived {formatStopTime(stop.start_at)} · left {formatStopTime(stop.end_at)} · stayed {formatDuration(
-								stop.duration_seconds
-							)}
+						<p class="text-lg font-medium">No stops to review</p>
+						<p class="text-base-content/70">
+							New stops will appear here after Dawarich records more points.
 						</p>
 					</div>
-					<span class="text-xs text-base-content/60">
-						{stop.latitude.toFixed(5)}, {stop.longitude.toFixed(5)}
-					</span>
-				</header>
+					<button type="button" class="btn btn-primary btn-sm" onclick={syncNow} disabled={syncing}>
+						<SyncIcon class="h-4 w-4" />
+						{syncing ? 'Syncing…' : 'Sync now'}
+					</button>
+				</div>
+			{/if}
+		{:else if active}
+			{@const stop = active}
+			{@const busy = busyId === stop.id}
+			{@const duplicate = duplicates[stop.id]}
+			<div class="flex items-center gap-1 px-2 py-2">
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm btn-square"
+					aria-label="Previous stop"
+					onclick={() => step(-1)}
+					disabled={activeIndex === 0}
+				>
+					<ArrowLeftIcon class="h-6 w-6" />
+				</button>
+				<div class="min-w-0 flex-1 text-center" aria-live="polite">
+					<h2 class="leading-tight font-semibold">{formatStopDate(stop.date)}</h2>
+					<p class="text-sm text-base-content/70">
+						{formatStopTime(stop.start_at)} – {formatStopTime(stop.end_at)} · {formatDuration(
+							stop.duration_seconds
+						)}
+						<span class="sr-only">, stop {activeIndex + 1} of {stops.length}</span>
+					</p>
+				</div>
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm btn-square"
+					aria-label="Next stop"
+					onclick={() => step(1)}
+					disabled={activeIndex === stops.length - 1}
+				>
+					<ArrowRightIcon class="h-6 w-6" />
+				</button>
+			</div>
 
-				<div class="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_190px]">
-					<div class="min-w-0 space-y-3">
-						<!-- Picker -->
-						<div class="flex flex-wrap items-center gap-2">
-							<input
-								type="search"
-								class="input input-bordered input-sm flex-1 min-w-40"
-								placeholder="Search any place by name…"
-								value={queries[stop.id] || ''}
-								oninput={(event) => onQueryInput(stop.id, event.currentTarget.value)}
-							/>
-							{#if (radii[stop.id] || 250) === 250}
-								<button type="button" class="btn btn-ghost btn-sm" onclick={() => widen(stop.id)}>
-									Widen to 500 m
-								</button>
-							{:else}
-								<button
-									type="button"
-									class="btn btn-ghost btn-sm"
-									onclick={() => {
-										radii[stop.id] = 250;
-										refreshCandidates(stop.id);
-									}}
-								>
-									Show 250 m
-								</button>
-							{/if}
-						</div>
+			<div class="flex items-center gap-2 px-4 pb-2 {mapExpanded ? 'max-md:hidden' : ''}">
+				<input
+					type="search"
+					class="input input-sm min-w-0 flex-1"
+					placeholder="Search any place by name…"
+					aria-label="Search any place by name"
+					value={queries[stop.id] || ''}
+					oninput={(event) => onQueryInput(stop.id, event.currentTarget.value)}
+				/>
+				<div class="join shrink-0" role="group" aria-label="How far around the stop to look">
+					{#each [DEFAULT_RADIUS_M, WIDE_RADIUS_M] as radius (radius)}
+						<button
+							type="button"
+							class="btn btn-sm join-item px-2 {radii[stop.id] === radius
+								? 'btn-primary btn-soft'
+								: ''}"
+							aria-pressed={radii[stop.id] === radius}
+							onclick={() => setRadius(stop.id, radius)}
+						>
+							{radius} m
+						</button>
+					{/each}
+				</div>
+			</div>
 
-						<div class="max-h-72 space-y-1 overflow-y-auto rounded-xl border border-base-200 p-1">
-							{#if loadingId === stop.id}
-								<div class="p-3 text-sm text-base-content/70">Looking up places…</div>
-							{:else if candidates.length === 0}
-								<div class="p-3 text-sm text-base-content/70">
-									No places found nearby. Search by name or create a new place below.
-								</div>
-							{:else}
-								{#each candidates as candidate (candidate.key)}
-									{@const isSelected = selected[stop.id]?.key === candidate.key}
-									<button
-										type="button"
-										class="flex w-full items-start gap-3 rounded-lg p-2 text-left transition-colors {isSelected
-											? 'bg-primary/15 ring-1 ring-primary'
-											: 'hover:bg-base-200'}"
-										onclick={() => (selected[stop.id] = candidate)}
-									>
-										<span
-											class="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full border {isSelected
-												? 'border-primary bg-primary text-primary-content'
-												: 'border-base-300'}"
-										>
-											{#if isSelected}<span class="text-[9px]">✓</span>{/if}
-										</span>
-										<span class="min-w-0 flex-1">
-											<span class="flex flex-wrap items-center gap-2">
-												<span class="font-medium">{candidate.name}</span>
-												{#if candidate.key === stop.preselected_key}
-													<span class="badge badge-success badge-xs">Best guess</span>
-												{/if}
-												{#if visitBadge(candidate)}
-													<span class="badge badge-info badge-xs">{visitBadge(candidate)}</span>
-												{/if}
-											</span>
-											<span
-												class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-base-content/70"
-											>
-												<span>{formatDistance(candidate.distance_m)}</span>
-												{#if candidate.category}<span>· {candidate.category}</span>{/if}
-												{#if candidate.address}<span class="truncate">· {candidate.address}</span
-													>{/if}
-											</span>
-										</span>
-									</button>
-								{/each}
-							{/if}
-						</div>
+			<div
+				class="flex min-h-32 flex-1 flex-col border-y border-base-300 {mapExpanded
+					? 'max-md:hidden'
+					: ''}"
+			>
+				{#key stop.id}
+					<CandidateList
+						candidates={lists[stop.id] ?? []}
+						selectedKey={selected[stop.id]?.key ?? null}
+						guessKey={guesses[stop.id]?.key ?? null}
+						loading={loadingId === stop.id}
+						bind:hoveredKey
+						onselect={(candidate) => (selected[stop.id] = candidate)}
+					/>
+				{/key}
+			</div>
 
-						<!-- Confirm / skip / new place / ignore -->
-						<div class="flex flex-wrap items-center gap-2">
+			<footer class="space-y-2 px-4 py-3">
+				{#if duplicate}
+					<div class="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
+						<p>
+							You already have <span class="font-medium">{duplicate.name}</span>
+							{#if duplicate.distance_m !== null}· {formatDistance(duplicate.distance_m)} away{/if}
+						</p>
+						<div class="mt-2 flex flex-wrap gap-2">
 							<button
 								type="button"
 								class="btn btn-primary btn-sm"
-								onclick={() => confirmSelected(stop)}
-								disabled={!selected[stop.id] || busyId === stop.id}
+								onclick={() => useDuplicate(stop, duplicate)}
+								disabled={busy}
 							>
-								{busyId === stop.id
-									? 'Saving…'
-									: `Confirm ${selected[stop.id]?.name ?? 'selection'}`}
+								Use this place
 							</button>
 							<button
 								type="button"
 								class="btn btn-ghost btn-sm"
-								onclick={() => skipStop(stop)}
-								disabled={busyId === stop.id}
+								onclick={() => createAnyway(stop)}
+								disabled={busy}
 							>
-								Skip
+								Create a new one anyway
 							</button>
 						</div>
-
-						<div class="divider my-1 text-xs text-base-content/50">or</div>
-
-						<div class="flex flex-wrap items-center gap-2">
-							<input
-								type="text"
-								class="input input-bordered input-sm min-w-44 flex-1"
-								placeholder="New place name at this stop"
-								bind:value={newNames[stop.id]}
-							/>
-							<button
-								type="button"
-								class="btn btn-outline btn-sm"
-								onclick={() => confirmNew(stop)}
-								disabled={!(newNames[stop.id] || '').trim() || busyId === stop.id}
-							>
-								Create & confirm
-							</button>
-						</div>
-
-						{#if duplicates[stop.id]}
-							{@const duplicate = duplicates[stop.id]}
-							<div class="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
-								<p>
-									You already have <span class="font-medium">{duplicate.name}</span>
-									{#if duplicate.distance_m !== null}· {formatDistance(duplicate.distance_m)} away{/if}
-								</p>
-								<div class="mt-2 flex flex-wrap gap-2">
-									<button
-										type="button"
-										class="btn btn-primary btn-sm"
-										onclick={() => useDuplicate(stop, duplicate)}
-										disabled={busyId === stop.id}
-									>
-										Use this place
-									</button>
-									<button
-										type="button"
-										class="btn btn-ghost btn-sm"
-										onclick={() => createAnyway(stop)}
-										disabled={busyId === stop.id}
-									>
-										Create a new one anyway
-									</button>
-								</div>
-							</div>
-						{/if}
-
-						<div class="flex flex-wrap items-center gap-2 text-sm">
-							<span class="text-base-content/70">Always ignore this spot within</span>
+					</div>
+				{:else if extra === 'new'}
+					<form
+						class="flex items-center gap-2"
+						onsubmit={(event) => {
+							event.preventDefault();
+							confirmNew(stop);
+						}}
+					>
+						<!-- svelte-ignore a11y_autofocus -->
+						<input
+							type="text"
+							class="input input-sm min-w-0 flex-1"
+							placeholder="Name of the new place"
+							aria-label="Name of the new place"
+							autofocus
+							bind:value={newNames[stop.id]}
+						/>
+						<button
+							type="submit"
+							class="btn btn-primary btn-sm"
+							disabled={!(newNames[stop.id] || '').trim() || busy}
+						>
+							Create & confirm
+						</button>
+					</form>
+				{:else if extra === 'ignore'}
+					<form
+						class="flex flex-wrap items-center gap-2 text-sm"
+						onsubmit={(event) => {
+							event.preventDefault();
+							ignoreSpot(stop);
+						}}
+					>
+						<label class="flex items-center gap-2">
+							Never ask within
 							<input
 								type="number"
 								min="25"
 								max="2000"
 								step="25"
-								class="input input-bordered input-sm w-24"
+								class="input input-sm w-20"
 								bind:value={ignoreRadii[stop.id]}
 							/>
-							<span class="text-base-content/70">m</span>
-							<button
-								type="button"
-								class="btn btn-ghost btn-sm text-warning"
-								onclick={() => ignoreSpot(stop)}
-								disabled={busyId === stop.id}
-							>
-								Always ignore this spot
-							</button>
-						</div>
-					</div>
+							m
+						</label>
+						<button type="submit" class="btn btn-warning btn-sm ml-auto" disabled={busy}>
+							Ignore this spot
+						</button>
+					</form>
+				{/if}
 
-					<div>
-						<StopMap
-							latitude={stop.latitude}
-							longitude={stop.longitude}
-							{candidates}
-							selectedKey={selected[stop.id]?.key ?? null}
-						/>
-					</div>
+				<div class="flex gap-2">
+					<button
+						type="button"
+						class="btn btn-primary min-w-0 flex-1"
+						onclick={() => confirmSelected(stop)}
+						disabled={!selected[stop.id] || busy}
+					>
+						<span class="truncate">
+							{busy
+								? 'Saving…'
+								: selected[stop.id]
+									? `Confirm ${selected[stop.id]?.name}`
+									: 'Pick a place to confirm'}
+						</span>
+					</button>
+					<button type="button" class="btn" onclick={() => skipStop(stop)} disabled={busy}>
+						Skip
+					</button>
 				</div>
-			</article>
-		{/each}
-	</div>
+				<div class="flex justify-between">
+					<button
+						type="button"
+						class="btn btn-ghost btn-xs"
+						aria-expanded={extra === 'new'}
+						onclick={() => (extra = extra === 'new' ? null : 'new')}
+					>
+						New place here…
+					</button>
+					<button
+						type="button"
+						class="btn btn-ghost btn-xs"
+						aria-expanded={extra === 'ignore'}
+						onclick={() => (extra = extra === 'ignore' ? null : 'ignore')}
+					>
+						Always ignore this spot…
+					</button>
+				</div>
+			</footer>
+		{:else}
+			<div class="flex min-h-32 flex-1 flex-col {mapExpanded ? 'max-md:hidden' : ''}">
+				<StopQueue {stops} {guesses} bind:hoveredKey onopenstop={openStop} />
+			</div>
+			{#if guessCount > 0}
+				<footer class="border-t border-base-300 px-4 py-3">
+					<button
+						type="button"
+						class="btn btn-primary w-full"
+						onclick={confirmAll}
+						disabled={confirmingAll || loading}
+					>
+						{confirmingAll
+							? 'Confirming…'
+							: guessCount === 1
+								? 'Confirm the best guess'
+								: `Confirm all ${guessCount} best guesses`}
+					</button>
+				</footer>
+			{/if}
+		{/if}
+	</section>
 </div>

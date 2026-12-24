@@ -1,5 +1,7 @@
 /** Pure helpers for the Dawarich stop review page and picker. */
 
+import { circlePolygon } from '#lib/map/circleGeoJson.js';
+
 export type DawarichCandidate = {
 	key: string;
 	source: 'location' | 'local';
@@ -132,4 +134,71 @@ export function nextSelection(
 ): DawarichCandidate | null {
 	if (current && candidates.some((c) => c.key === current.key)) return current;
 	return candidates.find((c) => c.key === preselectedKey) ?? current ?? null;
+}
+
+/** The stop to show once `leavingId` is gone: the one after it, else the one before it. */
+export function stopAfter(stops: DawarichStop[], leavingId: string): string | null {
+	const index = stops.findIndex((s) => s.id === leavingId);
+	if (index === -1) return stops[0]?.id ?? null;
+	return (stops[index + 1] ?? stops[index - 1])?.id ?? null;
+}
+
+export type LngLatBounds = [[number, number], [number, number]];
+
+type LatLng = { latitude: number; longitude: number };
+
+function boundsOf(points: [number, number][]): LngLatBounds {
+	const lngs = points.map(([lng]) => lng);
+	const lats = points.map(([, lat]) => lat);
+	return [
+		[Math.min(...lngs), Math.min(...lats)],
+		[Math.max(...lngs), Math.max(...lats)]
+	];
+}
+
+/**
+ * What the map should show for the stop under review: the whole search circle, stretched
+ * to reach the selected place when a name search found it outside the circle.
+ */
+export function stopBounds(
+	stop: LatLng,
+	radiusM: number,
+	selected: DawarichCandidate | null = null
+): LngLatBounds {
+	const points = circlePolygon(stop.longitude, stop.latitude, radiusM).geometry.coordinates[0];
+	if (selected && selected.latitude !== null && selected.longitude !== null) {
+		return boundsOf([...points, [selected.longitude, selected.latitude]]);
+	}
+	return boundsOf(points);
+}
+
+/** What the map should show for the whole queue: every stop, with some room around each. */
+export function queueBounds(stops: LatLng[], marginM = 250): LngLatBounds | null {
+	if (stops.length === 0) return null;
+	return boundsOf(
+		stops.flatMap((s) => circlePolygon(s.longitude, s.latitude, marginM, 8).geometry.coordinates[0])
+	);
+}
+
+/** Candidates as map points, nearest first so its label wins when labels collide. */
+export function candidateGeoJson(candidates: DawarichCandidate[]) {
+	return {
+		type: 'FeatureCollection' as const,
+		features: candidates
+			.filter((c) => c.latitude !== null && c.longitude !== null)
+			.map((c) => ({
+				type: 'Feature' as const,
+				geometry: {
+					type: 'Point' as const,
+					coordinates: [c.longitude, c.latitude] as [number, number]
+				},
+				properties: {
+					key: c.key,
+					name: c.name,
+					own: c.source === 'location',
+					// Own places outrank any dataset row; the rest go by distance.
+					rank: (c.source === 'location' ? 0 : 1e6) + (c.distance_m ?? 1e6)
+				}
+			}))
+	};
 }
