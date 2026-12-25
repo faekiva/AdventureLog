@@ -94,7 +94,7 @@ class DawarichApiTests(APITestCase):
         self.assertTrue(after['dawarich']['exists'])
 
     @patch('integrations.views.dawarich.DawarichViewSet.client_class', FakeClient)
-    def test_stops_endpoint_lists_detected_stops_with_candidates_and_guess(self):
+    def test_stops_endpoint_lists_detected_stops_with_their_guess(self):
         # Given a connected Dawarich whose points form a stop, and a visited place nearby
         DawarichIntegration.objects.create(
             user=self.user, server_url='https://dawarich.example', api_key='key'
@@ -115,7 +115,7 @@ class DawarichApiTests(APITestCase):
         sync_response = self.client.post('/api/integrations/dawarich/sync/', {}, format='json')
         response = self.client.get('/api/integrations/dawarich/stops/')
 
-        # Then the sync queued one stop, with its candidates and the visited place preselected
+        # Then the sync queued one stop, with the visited place as its best guess
         self.assertEqual(sync_response.status_code, 200)
         self.assertEqual(sync_response.json()['new_stops'], 1)
         self.assertIsNotNone(sync_response.json()['last_synced_at'])
@@ -123,8 +123,8 @@ class DawarichApiTests(APITestCase):
         data = response.json()
         self.assertEqual(len(data['stops']), 1)
         stop = data['stops'][0]
-        self.assertEqual(stop['preselected_key'], f'location:{location.id}')
-        self.assertTrue(any(c['key'] == f'location:{location.id}' for c in stop['candidates']))
+        self.assertEqual(stop['guess']['key'], f'location:{location.id}')
+        self.assertEqual(stop['guess']['name'], 'Favorite Cafe')
         self.assertEqual(stop['date'], '2026-12-01')
 
     @patch('integrations.views.dawarich.DawarichViewSet.client_class', FakeClient)

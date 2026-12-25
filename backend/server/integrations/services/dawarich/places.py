@@ -27,7 +27,6 @@ VISITED_GUESS_RADIUS_M = 100.0
 # Past this, an everyday place right at the stop is a likelier answer than a restaurant down the road.
 TRIP_GUESS_RADIUS_M = 100.0
 REUSE_LOCATION_RADIUS_M = 50.0
-MAX_LOCAL_SCAN = 500
 MAX_SEARCH_RESULTS = 30
 # A stop's place is where the user was, and the table holds millions of rows across regions.
 LOCAL_SEARCH_RADIUS_M = 10_000.0
@@ -54,6 +53,15 @@ def clamp_radius(radius) -> float:
     if value <= 0:
         return DEFAULT_RADIUS_M
     return min(value, MAX_RADIUS_M)
+
+
+def parse_limit(limit) -> int | None:
+    """How many places to read; anything that is not a positive whole number means all of them."""
+    try:
+        value = int(limit)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
 
 
 def _iso(value):
@@ -151,8 +159,9 @@ def _nearest_local_places(lat: float, lon: float, radius_m: float):
     ).order_by(north * north + east * east, 'place_id')
 
 
-def local_place_candidates(lat: float, lon: float, radius_m: float) -> list[dict]:
-    rows = _nearest_local_places(lat, lon, radius_m)[:MAX_LOCAL_SCAN]
+def local_place_candidates(lat: float, lon: float, radius_m: float, limit: int | None = None) -> list[dict]:
+    """Local places in the circle; with ``limit``, only that many of them, the closest."""
+    rows = _nearest_local_places(lat, lon, radius_m)[:limit]
     candidates = []
     for place in rows:
         if distance_m(lat, lon, place.latitude, place.longitude) > radius_m:
@@ -161,8 +170,12 @@ def local_place_candidates(lat: float, lon: float, radius_m: float) -> list[dict
     return candidates
 
 
-def nearby_candidates(user, lat: float, lon: float, radius_m: float) -> list[dict]:
-    candidates = own_location_candidates(user, lat, lon, radius_m) + local_place_candidates(lat, lon, radius_m)
+def nearby_candidates(user, lat: float, lon: float, radius_m: float, limit: int | None = None) -> list[dict]:
+    """The user's own places and local places in the circle; ``limit`` cuts only the local ones."""
+    candidates = (
+        own_location_candidates(user, lat, lon, radius_m)
+        + local_place_candidates(lat, lon, radius_m, limit)
+    )
     candidates.sort(key=lambda c: (
         c['everyday'],
         c['distance_m'] if c['distance_m'] is not None else float('inf'),
@@ -279,17 +292,42 @@ def pick_initial_guess(candidates: list[dict], stop_lat: float | None = None,
     return nearest['key']
 
 
-def candidates_response(user, stop, radius_m=DEFAULT_RADIUS_M, query: str | None = None) -> dict:
+def _candidate_by_key(candidates: list[dict], key: str | None) -> dict | None:
+    return next((c for c in candidates if c['key'] == key), None)
+
+
+def initial_guess(user, lat: float, lon: float, radius_m: float) -> dict | None:
+    """The guess for a stop, without reading every place in its circle.
+
+    Anything within the guess radius beats everything past it, so the rest of the circle only
+    matters when that is empty.
+    """
+    # A meter over: candidate distances are rounded before they are compared with the radius.
+    close_m = min(radius_m, max(VISITED_GUESS_RADIUS_M, TRIP_GUESS_RADIUS_M) + 1)
+    candidates = nearby_candidates(user, lat, lon, close_m)
+    if not candidates and close_m < radius_m:
+        candidates = nearby_candidates(user, lat, lon, radius_m)
+    return _candidate_by_key(candidates, pick_initial_guess(candidates, lat, lon))
+
+
+def candidates_response(user, stop, radius_m=DEFAULT_RADIUS_M, query: str | None = None,
+                        limit: int | None = None) -> dict:
     radius_m = clamp_radius(radius_m)
-    base = nearby_candidates(user, stop.latitude, stop.longitude, radius_m)
-    preselected_key = pick_initial_guess(base, stop.latitude, stop.longitude)
+    lat, lon = stop.latitude, stop.longitude
+    has_more = False
     if query:
-        shown = search_candidates(user, stop.latitude, stop.longitude, query)
+        shown = search_candidates(user, lat, lon, query)
     else:
-        shown = base
+        shown = nearby_candidates(user, lat, lon, radius_m, limit)
+        has_more = limit is not None and sum(c['source'] == 'local' for c in shown) >= limit
+    if query or has_more:
+        guess = initial_guess(user, lat, lon, radius_m)
+    else:
+        guess = _candidate_by_key(shown, pick_initial_guess(shown, lat, lon))
     return {
         'candidates': shown,
-        'preselected_key': preselected_key,
+        'guess': guess,
+        'has_more': has_more,
         'radius_m': radius_m,
         'query': query or '',
     }

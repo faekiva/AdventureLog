@@ -1894,7 +1894,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List candidate places for one stop; `radius` widens the list, `q` searches by name. */
+        /**
+         * List candidate places for one stop
+         * @description `radius` widens the list and `q` searches by name. In a dense city a circle holds
+         *     thousands of places: `limit` answers sooner with only that many of the closest.
+         */
         get: operations["dawarich_stop_candidates"];
         put?: never;
         post?: never;
@@ -14825,7 +14829,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Pending stops, each with nearby candidates and the preselected candidate key. */
+            /** @description Pending stops, each with its best guess, a candidate place or null. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -14871,7 +14875,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Candidates near the stop, or search matches. */
+            /** @description `candidates` near the stop or search matches, the best `guess`, and whether `limit` left places out (`has_more`). */
             200: {
                 headers: {
                     [name: string]: unknown;

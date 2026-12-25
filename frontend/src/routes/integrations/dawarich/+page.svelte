@@ -13,9 +13,11 @@
 		formatStopDate,
 		formatStopTime,
 		nextSelection,
+		placesInParts,
 		stopAfter,
 		stopsNear,
 		type DawarichCandidate,
+		type DawarichCandidatesResponse,
 		type DawarichDayEntry,
 		type DawarichStop
 	} from '#lib/dawarich.js';
@@ -36,12 +38,17 @@
 	let errorCode = $state('');
 	let busyId = $state<string | null>(null);
 	let confirmingAll = $state(false);
-	let loadingId = $state<string | null>(null);
 	let syncing = $state(false);
 	let lastSyncedAt = $state<string | null>(null);
 	let lastSyncError = $state('');
 
-	let lists = $state<Record<string, DawarichCandidate[]>>({});
+	/**
+	 * Places of the stops opened so far; the queue itself only comes with a guess for each.
+	 * Raw, so replaced and never changed in place: tracking thousands of places freezes a phone.
+	 */
+	let lists = $state.raw<Record<string, DawarichCandidate[]>>({});
+	/** Stops waiting for places, and whether the closest ones are already shown. */
+	let lookups = $state<Record<string, 'first' | 'rest' | undefined>>({});
 	let selected = $state<Record<string, DawarichCandidate | null>>({});
 	let guesses = $state<Record<string, DawarichCandidate | null>>({});
 	let radii = $state<Record<string, number>>({});
@@ -51,6 +58,8 @@
 	let duplicates = $state<Record<string, DuplicateOffer>>({});
 	let searchTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 	let latestLookup: Record<string, number> = {};
+	/** Stops whose list holds everything in the circle, not a part of it or a search. */
+	let listsWhole: Record<string, boolean> = {};
 
 	// One stop is reviewed at a time; no active stop means the whole queue is shown.
 	let activeId = $state<string | null>(null);
@@ -69,11 +78,17 @@
 	const active = $derived(stops[activeIndex] ?? null);
 	const guessCount = $derived(stops.filter((s) => guesses[s.id]).length);
 
+	/** Until its places arrive a stop can already show, and confirm, its guess. */
+	function placesOf(stopId: string): DawarichCandidate[] {
+		const guess = guesses[stopId];
+		return lists[stopId] ?? (guess ? [guess] : []);
+	}
+
 	async function loadDay(date: string) {
 		const lookup = ++latestDayLookup;
 		dayFailed = false;
 		try {
-			const res = await fetch(`/api/integrations/dawarich/days/${date}/`);
+			const res = await fetch(`/api/integrations/dawarich/days/${date}`);
 			if (!res.ok) throw new Error(`Day request failed: ${res.status}`);
 			const data = await res.json();
 			if (latestDayLookup === lookup) days[date] = data.entries;
@@ -92,6 +107,7 @@
 		activeId = stopId;
 		hoveredKey = null;
 		extra = null;
+		if (stop) showPlaces(stop.id);
 	}
 
 	function step(offset: number) {
@@ -106,13 +122,16 @@
 	};
 
 	function applyStop(stop: DawarichStop) {
-		lists[stop.id] = stop.candidates;
+		// An answer still on its way was asked for before this queue was read.
+		latestLookup[stop.id] = (latestLookup[stop.id] ?? 0) + 1;
+		delete lookups[stop.id];
+		delete listsWhole[stop.id];
 		radii[stop.id] = stop.radius_m || DEFAULT_RADIUS_M;
 		queries[stop.id] = '';
 		ignoreRadii[stop.id] = 100;
 		newNames[stop.id] = '';
 		delete duplicates[stop.id];
-		guesses[stop.id] = stop.candidates.find((c) => c.key === stop.preselected_key) ?? null;
+		guesses[stop.id] = stop.guess;
 		selected[stop.id] = guesses[stop.id];
 	}
 
@@ -121,7 +140,7 @@
 		error = '';
 		errorCode = '';
 		try {
-			const res = await fetch(`/api/integrations/dawarich/stops/?radius=${DEFAULT_RADIUS_M}`);
+			const res = await fetch(`/api/integrations/dawarich/stops?radius=${DEFAULT_RADIUS_M}`);
 			const data = await res.json();
 			if (!res.ok) {
 				error = apiErrorMessage(data, 'Could not load stops from Dawarich.');
@@ -132,9 +151,13 @@
 			stops = data.stops ?? [];
 			lastSyncedAt = data.last_synced_at ?? null;
 			lastSyncError = data.last_sync_error ?? '';
+			lists = {};
 			for (const stop of stops) applyStop(stop);
 			if (!stops.some((s) => s.id === activeId)) openStop(stops[0]?.id ?? null);
-			else if (active) loadDay(active.date);
+			else if (active) {
+				loadDay(active.date);
+				showPlaces(active.id);
+			}
 		} catch {
 			error = 'Could not load stops from Dawarich.';
 		} finally {
@@ -142,48 +165,87 @@
 		}
 	}
 
-	async function refreshCandidates(stopId: string) {
-		const q = (queries[stopId] || '').trim();
-		const radius = radii[stopId] || DEFAULT_RADIUS_M;
+	class LookupError extends Error {}
+
+	async function fetchPlaces(
+		stopId: string,
+		q: string,
+		limit?: number
+	): Promise<DawarichCandidatesResponse> {
+		const params = new URLSearchParams({ radius: String(radii[stopId] || DEFAULT_RADIUS_M) });
+		if (q) params.set('q', q);
+		if (limit) params.set('limit', String(limit));
+		// No slash before the query: SvelteKit would answer with a redirect, one more round trip.
+		const res = await fetch(`/api/integrations/dawarich/stops/${stopId}/candidates?${params}`);
+		const data = await res.json();
+		if (!res.ok) throw new LookupError(apiErrorMessage(data, 'Could not load candidates.'));
+		return data;
+	}
+
+	function applyGuess(stopId: string, data: DawarichCandidatesResponse) {
+		selected[stopId] = nextSelection(selected[stopId], data.candidates, data.guess);
+		// "Confirm all" works on the default circle, so the guess shown is that one.
+		if (data.radius_m === DEFAULT_RADIUS_M) guesses[stopId] = data.guess;
+	}
+
+	async function loadPlaces(stopId: string) {
 		// Answers can arrive out of order while typing; only the newest one counts.
 		const lookup = (latestLookup[stopId] ?? 0) + 1;
 		latestLookup[stopId] = lookup;
-		const url = `/api/integrations/dawarich/stops/${stopId}/candidates/?radius=${radius}${
-			q ? `&q=${encodeURIComponent(q)}` : ''
-		}`;
-		loadingId = stopId;
+		// Read once: a search typed while the second part is on its way is a lookup of its own.
+		const q = (queries[stopId] || '').trim();
+		const load = (limit?: number) => fetchPlaces(stopId, q, limit);
+		// A whole list on screen stays there until its successor is complete.
+		const inParts = !q && !listsWhole[stopId];
+		lookups[stopId] = 'first';
 		try {
-			const res = await fetch(url);
-			const data = await res.json();
+			for await (const data of inParts ? placesInParts(load) : [await load()]) {
+				if (latestLookup[stopId] !== lookup) return;
+				lists = { ...lists, [stopId]: data.candidates };
+				listsWhole[stopId] = !q && !data.has_more;
+				if (data.has_more) lookups[stopId] = 'rest';
+				else if (!q) applyGuess(stopId, data);
+			}
+		} catch (cause) {
 			if (latestLookup[stopId] !== lookup) return;
-			if (!res.ok) {
-				addToast('error', apiErrorMessage(data, 'Could not load candidates.'));
-				return;
-			}
-			lists[stopId] = data.candidates ?? [];
-			if (!q) {
-				selected[stopId] = nextSelection(selected[stopId], lists[stopId], data.preselected_key);
-				// "Confirm all" works on the default circle, so the guess shown is that one.
-				if (radius === DEFAULT_RADIUS_M) {
-					guesses[stopId] = lists[stopId].find((c) => c.key === data.preselected_key) ?? null;
-				}
-			}
-		} catch {
-			addToast('error', 'Could not load candidates.');
+			addToast(
+				'error',
+				cause instanceof LookupError ? cause.message : 'Could not load candidates.'
+			);
 		} finally {
-			if (latestLookup[stopId] === lookup && loadingId === stopId) loadingId = null;
+			if (latestLookup[stopId] === lookup) delete lookups[stopId];
+		}
+	}
+
+	/** Loads the places of a stop being opened, then the next one's so stepping on is instant. */
+	async function showPlaces(stopId: string) {
+		const missing = (id: string) => !listsWhole[id] && !lookups[id];
+		if (missing(stopId)) await loadPlaces(stopId);
+		const next = stops[stops.findIndex((s) => s.id === stopId) + 1];
+		if (activeId === stopId && next && missing(next.id)) loadPlaces(next.id);
+	}
+
+	/** Brings a stop up to date with a place confirmed near it; one not opened yet has only a guess. */
+	async function refreshPlaces(stopId: string) {
+		if (lists[stopId] || lookups[stopId]) return loadPlaces(stopId);
+		try {
+			const data = await fetchPlaces(stopId, '', 1);
+			// Opened in the meantime: that lookup is newer.
+			if (!lists[stopId] && !lookups[stopId]) selected[stopId] = guesses[stopId] = data.guess;
+		} catch {
+			// The guess made before the confirm is still a fair one.
 		}
 	}
 
 	function setRadius(stopId: string, radius: number) {
 		radii[stopId] = radius;
-		refreshCandidates(stopId);
+		loadPlaces(stopId);
 	}
 
 	function onQueryInput(stopId: string, value: string) {
 		queries[stopId] = value;
 		clearTimeout(searchTimers[stopId]);
-		searchTimers[stopId] = setTimeout(() => refreshCandidates(stopId), 250);
+		searchTimers[stopId] = setTimeout(() => loadPlaces(stopId), 250);
 	}
 
 	function removeStop(stopId: string) {
@@ -217,7 +279,7 @@
 					payload.choice === 'new'
 				) {
 					for (const other of stopsNear(stops, stop)) {
-						await refreshCandidates(other.id);
+						await refreshPlaces(other.id);
 					}
 				}
 				return true;
@@ -377,7 +439,7 @@
 				<StopMap
 					{stops}
 					stop={active}
-					candidates={active ? (lists[active.id] ?? []) : []}
+					candidates={active ? placesOf(active.id) : []}
 					selected={active ? selected[active.id] : null}
 					radiusM={active ? radii[active.id] : DEFAULT_RADIUS_M}
 					dayEntries={active ? (days[active.date] ?? []) : []}
@@ -555,10 +617,11 @@
 			>
 				{#key stop.id}
 					<CandidateList
-						candidates={lists[stop.id] ?? []}
+						candidates={placesOf(stop.id)}
 						selectedKey={selected[stop.id]?.key ?? null}
 						guessKey={guesses[stop.id]?.key ?? null}
-						loading={loadingId === stop.id}
+						loading={lookups[stop.id] === 'first' && lists[stop.id] !== undefined}
+						loadingMore={lookups[stop.id] === 'rest' || (!lists[stop.id] && !!lookups[stop.id])}
 						bind:hoveredKey
 						onselect={(candidate) => (selected[stop.id] = candidate)}
 					/>

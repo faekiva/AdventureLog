@@ -63,7 +63,7 @@ class NonChicagoCandidateTests(TestCase):
 
         # Then it lists the row and preselects it
         self.assertEqual([c['id'] for c in response['candidates']], ['jp-ramen'])
-        self.assertEqual(response['preselected_key'], 'local:jp-ramen')
+        self.assertEqual(response['guess']['key'], 'local:jp-ramen')
 
     def test_a_japanese_name_query_finds_the_tokyo_row(self):
         # Given a Tokyo row whose name has no spaces between the words

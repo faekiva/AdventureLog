@@ -12,12 +12,14 @@ import {
 	formatStopDate,
 	formatStopTime,
 	nextSelection,
+	placesInParts,
 	queueBounds,
 	stopAfter,
 	stopBounds,
 	stopsNear,
 	visitBadge,
 	type DawarichCandidate,
+	type DawarichCandidatesResponse,
 	type DawarichDayEntry,
 	type DawarichStop
 } from './dawarich';
@@ -81,8 +83,7 @@ describe('refresh after a confirm', () => {
 		latitude: 41.8826 + metersNorth / 111320,
 		longitude: -87.6226,
 		radius_m: 250,
-		candidates: [],
-		preselected_key: null,
+		guess: null,
 		status: 'pending'
 	});
 
@@ -105,15 +106,15 @@ describe('refresh after a confirm', () => {
 		const current = { ...candidate, key: 'location:kept' };
 		const refreshed = [current, { ...candidate, key: 'location:new' }];
 
-		expect(nextSelection(current, refreshed, 'location:new')?.key).toBe('location:kept');
+		expect(nextSelection(current, refreshed, refreshed[1])?.key).toBe('location:kept');
 	});
 
-	it('falls back to the new preselected guess when the choice is gone', () => {
+	it('falls back to the new best guess when the choice is gone', () => {
 		const current = { ...candidate, key: 'location:gone' };
 		const guess = { ...candidate, key: 'location:new', visit_count: 1 };
 		const refreshed = [guess];
 
-		expect(nextSelection(current, refreshed, 'location:new')?.key).toBe('location:new');
+		expect(nextSelection(current, refreshed, guess)?.key).toBe('location:new');
 	});
 
 	it('keeps the previous choice when there is no new guess', () => {
@@ -121,6 +122,38 @@ describe('refresh after a confirm', () => {
 
 		expect(nextSelection(current, [], null)?.key).toBe('location:gone');
 		expect(nextSelection(null, [], null)).toBeNull();
+	});
+});
+
+describe('loading the places of a stop', () => {
+	const server = (total: number) => {
+		const asked: (number | undefined)[] = [];
+		const load = async (limit?: number): Promise<DawarichCandidatesResponse> => {
+			asked.push(limit);
+			const count = Math.min(total, limit ?? total);
+			const candidates = Array.from({ length: count }, (_, i) => ({ ...candidate, key: `${i}` }));
+			return { candidates, guess: null, has_more: count < total, radius_m: 250, query: '' };
+		};
+		return { asked, load };
+	};
+	const shownSizes = async (load: (limit?: number) => Promise<DawarichCandidatesResponse>) => {
+		const sizes = [];
+		for await (const data of placesInParts(load)) sizes.push(data.candidates.length);
+		return sizes;
+	};
+
+	it('shows the closest places of a dense city first, then every one of them', async () => {
+		const { asked, load } = server(5000);
+
+		expect(await shownSizes(load)).toEqual([200, 5000]);
+		expect(asked).toEqual([200, undefined]);
+	});
+
+	it('asks once where the first part is everything', async () => {
+		const { asked, load } = server(64);
+
+		expect(await shownSizes(load)).toEqual([64]);
+		expect(asked).toEqual([200]);
 	});
 });
 

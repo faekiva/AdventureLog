@@ -24,6 +24,7 @@ from integrations.services.dawarich import (
     confirm_stop,
     day_entries,
     list_pending_stops,
+    parse_limit,
     sync_integration,
     validate_dawarich_connection,
 )
@@ -160,8 +161,8 @@ class DawarichViewSet(viewsets.GenericViewSet):
 
     @extend_schema(
         responses={
-            200: OpenApiResponse({'type': 'object'}, description='Pending stops, each with nearby candidates and '
-                                 'the preselected candidate key.'),
+            200: OpenApiResponse({'type': 'object'}, description='Pending stops, each with its best guess, a '
+                                 'candidate place or null.'),
             404: _NOT_CONNECTED,
             502: OpenApiResponse(description='Dawarich failed (`dawarich.upstream_error`).'),
         },
@@ -227,15 +228,22 @@ class DawarichViewSet(viewsets.GenericViewSet):
 
     @extend_schema(
         parameters=[STOP_ID_PARAM],
-        responses={200: OpenApiResponse({'type': 'object'}, description='Candidates near the stop, or search matches.')},
+        responses={200: OpenApiResponse({'type': 'object'}, description='`candidates` near the stop or search '
+                                 'matches, the best `guess`, and whether `limit` left places out (`has_more`).')},
     )
     @action(detail=False, methods=['get'], url_path=r'stops/(?P<stop_id>[^/.]+)/candidates')
     def stop_candidates(self, request, stop_id=None):
-        """List candidate places for one stop; `radius` widens the list, `q` searches by name."""
+        """
+        List candidate places for one stop
+
+        `radius` widens the list and `q` searches by name. In a dense city a circle holds
+        thousands of places: `limit` answers sooner with only that many of the closest.
+        """
         stop = self.get_stop(stop_id)
         radius = clamp_radius(request.query_params.get('radius'))
         query = (request.query_params.get('q') or '').strip() or None
-        return Response(candidates_response(request.user, stop, radius_m=radius, query=query))
+        limit = parse_limit(request.query_params.get('limit'))
+        return Response(candidates_response(request.user, stop, radius_m=radius, query=query, limit=limit))
 
     @extend_schema(
         parameters=[STOP_ID_PARAM],

@@ -1,13 +1,11 @@
 """Given a places table with many rows and several regions, when the picker lists or searches places
 for a stop, then the ones closest to the stop are offered."""
 
-from unittest.mock import patch
-
 from django.test import TestCase
 
 from adventures.models import LocalPlace
 from adventures.services.places.local_source import normalize_query
-from integrations.services.dawarich.places import local_place_candidates, search_candidates
+from integrations.services.dawarich.places import search_candidates
 from users.models import CustomUser
 
 LAT = 41.8855
@@ -66,13 +64,3 @@ class PlacesNearTheStopTests(TestCase):
         ])
 
         self.assertEqual(self.search('151 michigan'), ['tacos'])
-
-    @patch('integrations.services.dawarich.places.MAX_LOCAL_SCAN', 3)
-    def test_a_crowded_nearby_list_keeps_the_closest(self):
-        # Given more places in the circle than the list reads, the closest loaded last
-        LocalPlace.objects.bulk_create([place(f'p{m}', 'Shop', m) for m in (-200, -150, -100, 90, 50, 10)])
-
-        candidates = local_place_candidates(LAT, LON, 250)
-
-        # Then the closest are the ones listed
-        self.assertEqual({c['id'] for c in candidates}, {'p10', 'p50', 'p90'})

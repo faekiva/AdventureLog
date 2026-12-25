@@ -38,7 +38,9 @@ from .places import (
     candidates_response,
     clamp_radius,
     find_existing_location_for_place,
+    initial_guess,
     nearby_candidates,
+    parse_limit,
     pick_initial_guess,
     search_candidates,
 )
@@ -76,8 +78,8 @@ __all__ = [
     'candidates_response', 'claims_for_scan', 'clamp_radius', 'confirm_all_preselected',
     'confirm_stop', 'create_daily_place_visits', 'create_location_via_quick_add', 'daily_place_days', 'day_entries',
     'daily_places_for', 'detect_stops', 'distance_m', 'find_existing_location_for_place',
-    'list_pending_stops', 'nearby_candidates', 'normalize_point', 'normalize_server_url',
-    'pending_stop_review_count', 'pending_stops_for_user', 'pick_initial_guess', 'scan_integration',
+    'initial_guess', 'list_pending_stops', 'nearby_candidates', 'normalize_point', 'normalize_server_url',
+    'parse_limit', 'pending_stop_review_count', 'pending_stops_for_user', 'pick_initial_guess', 'scan_integration',
     'search_candidates', 'SCAN_OVERLAP', 'STOP_CLOSED_RADIUS_M', 'is_stop_closed',
     'sync_connected_integrations', 'sync_integration', 'validate_dawarich_connection',
 ]

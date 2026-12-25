@@ -6529,8 +6529,8 @@ paths:
             application/json:
               schema:
                 type: object
-          description: Pending stops, each with nearby candidates and the preselected
-            candidate key.
+          description: Pending stops, each with its best guess, a candidate place
+            or null.
         '401':
           content:
             application/json:
@@ -6545,8 +6545,10 @@ paths:
   /api/integrations/dawarich/stops/{stop_id}/candidates/:
     get:
       operationId: dawarich_stop_candidates
-      summary: List candidate places for one stop; `radius` widens the list, `q` searches
-        by name.
+      description: |-
+        `radius` widens the list and `q` searches by name. In a dense city a circle holds
+        thousands of places: `limit` answers sooner with only that many of the closest.
+      summary: List candidate places for one stop
       parameters:
       - in: path
         name: stop_id
@@ -6567,7 +6569,8 @@ paths:
             application/json:
               schema:
                 type: object
-          description: Candidates near the stop, or search matches.
+          description: '`candidates` near the stop or search matches, the best `guess`,
+            and whether `limit` left places out (`has_more`).'
         '401':
           content:
             application/json:

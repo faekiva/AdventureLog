@@ -23,10 +23,8 @@ from integrations.services.dawarich.daily import (
 )
 from integrations.services.dawarich.places import (
     DEFAULT_RADIUS_M,
-    candidates_response,
     clamp_radius,
-    pick_initial_guess,
-    nearby_candidates,
+    initial_guess,
 )
 from integrations.services.dawarich.stops import detect_stops, distance_m
 
@@ -232,8 +230,7 @@ def _local_date(start_at) -> str:
     return value.astimezone(ZoneInfo(DISPLAY_TIMEZONE)).date().isoformat()
 
 
-def serialize_stop(stop: DawarichStop, candidates: list[dict], preselected_key: str | None,
-                   radius_m: float) -> dict:
+def serialize_stop(stop: DawarichStop, guess: dict | None, radius_m: float) -> dict:
     return {
         'id': str(stop.id),
         'start_at': stop.start_at.astimezone(dt_timezone.utc).isoformat().replace('+00:00', 'Z')
@@ -245,8 +242,7 @@ def serialize_stop(stop: DawarichStop, candidates: list[dict], preselected_key: 
         'latitude': stop.latitude,
         'longitude': stop.longitude,
         'radius_m': radius_m,
-        'candidates': candidates,
-        'preselected_key': preselected_key,
+        'guess': guess,
         'status': stop.status,
     }
 
@@ -264,12 +260,12 @@ def pending_stop_review_count(user) -> int:
 
 
 def list_pending_stops(user, radius_m=DEFAULT_RADIUS_M) -> list[dict]:
+    """The review queue, each stop with its best guess; the other places are read when it is opened."""
     radius_m = clamp_radius(radius_m)
-    rows = []
-    for stop in pending_stops_for_user(user, radius_m):
-        response = candidates_response(user, stop, radius_m=radius_m)
-        rows.append(serialize_stop(stop, response['candidates'], response['preselected_key'], radius_m))
-    return rows
+    return [
+        serialize_stop(stop, initial_guess(user, stop.latitude, stop.longitude, radius_m), radius_m)
+        for stop in pending_stops_for_user(user, radius_m)
+    ]
 
 
 def confirm_all_preselected(user, radius_m=DEFAULT_RADIUS_M):
@@ -281,12 +277,11 @@ def confirm_all_preselected(user, radius_m=DEFAULT_RADIUS_M):
     confirmed = 0
     skipped = 0
     for stop in pending_stops_for_user(user, radius_m):
-        candidates = nearby_candidates(user, stop.latitude, stop.longitude, radius_m)
-        key = pick_initial_guess(candidates, stop.latitude, stop.longitude)
-        if not key:
+        guess = initial_guess(user, stop.latitude, stop.longitude, radius_m)
+        if not guess:
             skipped += 1
             continue
-        source, value = key.split(':', 1)
+        source, value = guess['key'].split(':', 1)
         if source == 'location':
             confirm_stop(user, stop, CHOICE_LOCATION, location_id=value)
         elif source == 'local':

@@ -29,8 +29,8 @@ export type DawarichStop = {
 	latitude: number;
 	longitude: number;
 	radius_m: number;
-	candidates: DawarichCandidate[];
-	preselected_key: string | null;
+	/** The place to preselect; the stop's other places are loaded when it is opened. */
+	guess: DawarichCandidate | null;
 	status: string;
 };
 
@@ -50,10 +50,24 @@ export type DawarichStopsResponse = {
 
 export type DawarichCandidatesResponse = {
 	candidates: DawarichCandidate[];
-	preselected_key: string | null;
+	guess: DawarichCandidate | null;
+	/** The list was limited to the closest places and there are others. */
+	has_more: boolean;
 	radius_m: number;
 	query: string;
 };
+
+/** How many places a list starts with, so the thousands around a stop in Tokyo do not hold it up. */
+export const FIRST_PLACES = 200;
+
+/** The closest places of a stop as soon as they are known, then all of them if there are more. */
+export async function* placesInParts(
+	load: (limit?: number) => Promise<DawarichCandidatesResponse>
+): AsyncGenerator<DawarichCandidatesResponse> {
+	const first = await load(FIRST_PLACES);
+	yield first;
+	if (first.has_more) yield await load();
+}
 
 export function formatDuration(seconds: number): string {
 	if (!Number.isFinite(seconds) || seconds <= 0) return '0m';
@@ -130,16 +144,16 @@ export function stopsNear(
 /**
  * The selection a stop should show after its candidates were refreshed: a choice
  * the user already made is kept when it is still offered, otherwise the new
- * preselected guess (the place just confirmed elsewhere now counts as visited),
+ * best guess (the place just confirmed elsewhere now counts as visited),
  * otherwise whatever they had picked stays put.
  */
 export function nextSelection(
 	current: DawarichCandidate | null,
 	candidates: DawarichCandidate[],
-	preselectedKey: string | null
+	guess: DawarichCandidate | null
 ): DawarichCandidate | null {
 	if (current && candidates.some((c) => c.key === current.key)) return current;
-	return candidates.find((c) => c.key === preselectedKey) ?? current ?? null;
+	return guess ?? current;
 }
 
 /** The stop to show once `leavingId` is gone: the one after it, else the one before it. */
