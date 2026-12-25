@@ -16,6 +16,8 @@ export type DawarichCandidate = {
 	distance_m: number | null;
 	visit_count: number;
 	last_visited_at: string | null;
+	/** A kind of place the map hides by default; the backend lists these last. */
+	everyday?: boolean;
 };
 
 export type DawarichStop = {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
 	DEFAULT_PLACE_KINDS,
@@ -73,6 +74,14 @@ describe('the default places view', () => {
 		['a group the dataset adds later', 'anything']
 	])('leaves out the everyday: %s / %s', (group, category) => {
 		expect(shown(DEFAULT_PLACE_KINDS, group, category)).toBe(false);
+	});
+});
+
+describe('the rules file', () => {
+	it('is the same one the backend ranks Dawarich candidates by', () => {
+		const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+		const backend = '../../../../backend/server/adventures/services/places/place_kind_rules.json';
+		expect(read(backend)).toBe(read('./placeKindRules.json'));
 	});
 });
 

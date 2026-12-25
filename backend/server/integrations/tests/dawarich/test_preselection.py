@@ -45,7 +45,8 @@ class PreselectionTests(TestCase):
             )
         return location
 
-    def make_local_place(self, name, meters_north, meters_east=0.0, category='restaurant'):
+    def make_local_place(self, name, meters_north, meters_east=0.0, category='restaurant',
+                         category_group='Dining and Drinking'):
         lat, lon = at(meters_north=meters_north, meters_east=meters_east)
         return LocalPlace.objects.create(
             place_id=f'local-{name}-{meters_north}-{meters_east}',
@@ -55,7 +56,7 @@ class PreselectionTests(TestCase):
             longitude=lon,
             address=f'{name} address',
             category=category,
-            category_group='Dining and Drinking',
+            category_group=category_group,
             layer='business',
             rec_categories=[],
         )
@@ -150,6 +151,50 @@ class PreselectionTests(TestCase):
         self.assertEqual(own_row['category'], 'Cafe')
         self.assertEqual(own_row['visit_count'], 2)
         self.assertGreater(own_row['distance_m'], 100)
+
+    def make_dentist(self, meters_north):
+        return self.make_local_place(
+            'Dentist', meters_north=meters_north, category='Dentist', category_group='Health and Medicine'
+        )
+
+    def test_everyday_places_are_listed_after_the_others_and_not_guessed(self):
+        # Given a dentist at the stop, a cafe 60 m away and an own place 200 m away
+        dentist = self.make_dentist(meters_north=5)
+        cafe = self.make_local_place('Cafe', meters_north=60)
+        own = self.make_location('Want To Go', meters_north=200)
+
+        # When candidates and the initial guess are computed
+        candidates = nearby_candidates(self.user, STOP_LAT, STOP_LON, DEFAULT_RADIUS_M)
+
+        # Then the dentist is still offered, last, and the cafe is the guess
+        self.assertEqual(
+            [c['key'] for c in candidates],
+            [f'local:{cafe.place_id}', f'location:{own.id}', f'local:{dentist.place_id}'],
+        )
+        self.assertEqual([c['everyday'] for c in candidates], [False, False, True])
+        self.assertEqual(pick_initial_guess(candidates, STOP_LAT, STOP_LON), f'local:{cafe.place_id}')
+
+    def test_an_everyday_place_is_guessed_when_nothing_else_is_close(self):
+        # Given a dentist at the stop and the nearest cafe 150 m away
+        dentist = self.make_dentist(meters_north=5)
+        self.make_local_place('Cafe', meters_north=150)
+
+        # When the initial guess is computed
+        candidates = nearby_candidates(self.user, STOP_LAT, STOP_LON, DEFAULT_RADIUS_M)
+
+        # Then the dentist is the guess
+        self.assertEqual(pick_initial_guess(candidates, STOP_LAT, STOP_LON), f'local:{dentist.place_id}')
+
+    def test_a_visited_everyday_place_is_still_the_guess(self):
+        # Given the user's own, visited dentist 40 m away and a cafe 10 m away
+        own = self.make_location('My Dentist', meters_north=40, visits=1)
+        self.make_local_place('Cafe', meters_north=10)
+
+        # When the initial guess is computed
+        candidates = nearby_candidates(self.user, STOP_LAT, STOP_LON, DEFAULT_RADIUS_M)
+
+        # Then their dentist is the guess
+        self.assertEqual(pick_initial_guess(candidates, STOP_LAT, STOP_LON), f'location:{own.id}')
 
     def test_radius_limits_the_candidate_list(self):
         # Given a place ~400 m away

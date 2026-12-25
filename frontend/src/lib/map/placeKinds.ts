@@ -5,6 +5,9 @@
  * OpenStreetMap vocabularies, about 2,000 of them). `placeKindRules.json` sorts those into the
  * kinds below: a group has a default kind, and the categories listed under another kind are its
  * exceptions. Its `trip` kinds are on by default; the rest are one tap away.
+ *
+ * The backend ranks Dawarich candidates by the same rules, from its own copy of that file
+ * (`services/places/place_kind_rules.json`): the two images build from separate directories.
  */
 
 import rules from './placeKindRules.json';

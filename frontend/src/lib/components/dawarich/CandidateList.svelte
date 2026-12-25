@@ -22,6 +22,12 @@
 
 	let listEl: HTMLDivElement | undefined = $state();
 
+	// Nearby places come with the everyday ones last; a name search mixes them, so gets no heading.
+	let firstEveryday = $derived(candidates.findIndex((c) => c.everyday));
+	let everydayLast = $derived(
+		firstEveryday > 0 && candidates.slice(firstEveryday).every((c) => c.everyday)
+	);
+
 	// A place picked on the map, or guessed for a new stop, is brought into view in the list.
 	// Only the list scrolls: scrollIntoView would also move the page behind it.
 	$effect(() => {
@@ -52,9 +58,14 @@
 				: 'No places found. Search by name, widen the circle, or add a new place below.'}
 		</p>
 	{/if}
-	{#each candidates as candidate (candidate.key)}
+	{#each candidates as candidate, index (candidate.key)}
 		{@const isSelected = selectedKey === candidate.key}
 		{@const badge = visitBadge(candidate)}
+		{#if everydayLast && index === firstEveryday}
+			<p class="px-3 pt-3 pb-1 text-xs font-semibold text-base-content/60">
+				Everyday places: offices, clinics, errands
+			</p>
+		{/if}
 		<button
 			type="button"
 			data-key={candidate.key}

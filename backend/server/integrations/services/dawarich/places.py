@@ -1,8 +1,10 @@
 """Candidate places for a stop, and the initial guess.
 
 Two sources: the user's own AdventureLog Locations (with visit counts) and the
-``LocalPlace`` dataset (businesses + POIs). The guess prefers a place the user has been
-to before within 100 m, then the nearest candidate.
+``LocalPlace`` dataset (businesses + POIs). Everyday dataset places (offices, clinics,
+errands) are listed after everything else. The guess prefers a place the user has been to
+before within 100 m, then the nearest place that is not everyday within 100 m, then the
+nearest candidate.
 """
 
 from __future__ import annotations
@@ -15,12 +17,15 @@ from django.db.models import Count, F, Max, Q
 
 from adventures.models import LocalPlace, Location
 from adventures.services.places.local_source import normalize_query
+from adventures.services.places.place_kinds import is_everyday_place
 from integrations.services.dawarich.stops import distance_m
 
 DEFAULT_RADIUS_M = 250.0
 WIDENED_RADIUS_M = 500.0
 MAX_RADIUS_M = 2000.0
 VISITED_GUESS_RADIUS_M = 100.0
+# Past this, an everyday place right at the stop is a likelier answer than a restaurant down the road.
+TRIP_GUESS_RADIUS_M = 100.0
 REUSE_LOCATION_RADIUS_M = 50.0
 MAX_LOCAL_SCAN = 500
 MAX_SEARCH_RESULTS = 30
@@ -86,6 +91,7 @@ def location_candidate(location, stop_lat: float, stop_lon: float, *, visit_coun
         'distance_m': distance,
         'visit_count': visit_count,
         'last_visited_at': _iso(last_visited_at),
+        'everyday': False,
     }
 
 
@@ -104,6 +110,7 @@ def local_place_candidate(place: LocalPlace, stop_lat: float, stop_lon: float) -
         'distance_m': distance,
         'visit_count': 0,
         'last_visited_at': None,
+        'everyday': is_everyday_place(place.category_group, place.category),
     }
 
 
@@ -157,6 +164,7 @@ def local_place_candidates(lat: float, lon: float, radius_m: float) -> list[dict
 def nearby_candidates(user, lat: float, lon: float, radius_m: float) -> list[dict]:
     candidates = own_location_candidates(user, lat, lon, radius_m) + local_place_candidates(lat, lon, radius_m)
     candidates.sort(key=lambda c: (
+        c['everyday'],
         c['distance_m'] if c['distance_m'] is not None else float('inf'),
         c['source'] != 'location',
         c['name'].lower(),
@@ -234,7 +242,8 @@ def _visited_sort_key(candidate: dict):
 
 def pick_initial_guess(candidates: list[dict], stop_lat: float | None = None,
                        stop_lon: float | None = None) -> str | None:
-    """The candidate to preselect: a visited own place within 100 m, else the nearest."""
+    """The candidate to preselect: a visited own place within 100 m, else the nearest
+    place within 100 m that is not everyday, else the nearest."""
     if not candidates:
         return None
     visited = []
@@ -253,8 +262,12 @@ def pick_initial_guess(candidates: list[dict], stop_lat: float | None = None,
     if visited:
         visited.sort(key=_visited_sort_key)
         return visited[0]['key']
+    trip = [
+        c for c in candidates
+        if not c.get('everyday') and c.get('distance_m') is not None and c['distance_m'] <= TRIP_GUESS_RADIUS_M
+    ]
     nearest = min(
-        candidates,
+        trip or candidates,
         key=lambda c: (
             c['distance_m'] if c.get('distance_m') is not None else float('inf'),
             c.get('source') != 'location',

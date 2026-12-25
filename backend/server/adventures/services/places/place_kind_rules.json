@@ -1,0 +1,534 @@
+{
+	"trip": ["food", "nightlife", "sights", "outdoors", "activities", "shops", "stay"],
+	"groups": {
+		"Dining and Drinking": {
+			"default": "food",
+			"except": {
+				"nightlife": [
+					"Bar",
+					"Sake Bar",
+					"Cocktail Bar",
+					"Wine Bar",
+					"Lounge",
+					"Karaoke Bar",
+					"Pub",
+					"Brewery",
+					"Beer Bar",
+					"Sports Bar",
+					"Speakeasy",
+					"Whisky Bar",
+					"Hookah Bar",
+					"Dive Bar",
+					"Winery",
+					"Hotel Bar",
+					"Beer Garden",
+					"Gay Bar",
+					"Gastropub",
+					"Vineyard",
+					"Distillery",
+					"Irish Pub",
+					"Rooftop Bar",
+					"Piano Bar",
+					"Beach Bar",
+					"Tiki Bar",
+					"Ice Bar",
+					"Apres Ski Bar",
+					"Cidery",
+					"Champagne Bar",
+					"Meadery"
+				]
+			}
+		},
+		"Business and Professional Services": {
+			"default": "services",
+			"except": {
+				"errands": [
+					"Hair Salon",
+					"Health and Beauty Service",
+					"Barbershop",
+					"Nail Salon",
+					"Massage Clinic",
+					"Spa",
+					"Skin Care Clinic",
+					"Tanning Salon",
+					"Hair Removal Service",
+					"Brow Bar",
+					"Tattoo Parlor",
+					"Body Piercing Shop",
+					"Bank",
+					"Credit Union",
+					"ATM",
+					"Currency Exchange",
+					"Check Cashing Service",
+					"Lottery Retailer",
+					"Laundry Service",
+					"Laundromat",
+					"Dry Cleaner",
+					"Tailor",
+					"Shoe Repair Service",
+					"Locksmith",
+					"Pet Service",
+					"Pet Grooming Service",
+					"Pet Sitting and Boarding Service",
+					"Automotive Repair Shop",
+					"Automotive Service",
+					"Car Wash and Detail",
+					"Tire Repair Shop",
+					"Oil Change Service",
+					"Motorcycle Repair Shop",
+					"Transmissions Shop",
+					"Smog Check Shop",
+					"Vehicle Inspection Station"
+				],
+				"activities": ["Bath House"]
+			}
+		},
+		"Retail": {
+			"default": "errands",
+			"except": {
+				"food": ["Chocolate Store", "Coffee Roaster", "Indian Sweet Shop"],
+				"shops": [
+					"Shopping Mall",
+					"Shopping Plaza",
+					"Outlet Mall",
+					"Department Store",
+					"Market",
+					"Farmers Market",
+					"Flea Market",
+					"Floating Market",
+					"Pop-Up Store",
+					"Candy Store",
+					"Cheese Store",
+					"Gourmet Store",
+					"Vintage and Thrift Store",
+					"Antique Store",
+					"Bookstore",
+					"Used Bookstore",
+					"Comic Book Store",
+					"Record Store",
+					"Music Store",
+					"Video Games Store",
+					"Hobby Store",
+					"Toy Store",
+					"Board Store",
+					"Arts and Crafts Store",
+					"Knitting Store",
+					"Stationery Store",
+					"Gift Store",
+					"Souvenir Store",
+					"Boutique",
+					"Leather Goods Store",
+					"Camera Store",
+					"Outdoor Supply Store",
+					"Batik Store"
+				]
+			}
+		},
+		"Travel and Transportation": {
+			"default": "transport",
+			"except": {
+				"stay": [
+					"Hotel",
+					"Bed and Breakfast",
+					"Hostel",
+					"Inn",
+					"Resort",
+					"Motel",
+					"Lodging",
+					"Boarding House",
+					"Vacation Rental",
+					"Lodge",
+					"Cabin",
+					"RV Park"
+				],
+				"sights": ["Tourist Information and Service", "Cable Car", "Funicular", "Pier"],
+				"activities": ["Tour Provider", "Boat Rental", "Cruise", "Hot Air Balloon Tour Agency"],
+				"services": ["Travel Agency"],
+				"other": [
+					"Intersection",
+					"Road",
+					"Plane",
+					"Train",
+					"Moving Target",
+					"Hotel Pool",
+					"Hotel Gym",
+					"Elevator"
+				]
+			}
+		},
+		"Community and Government": {
+			"default": "services",
+			"except": {
+				"sights": [
+					"Shrine",
+					"Buddhist Temple",
+					"Temple",
+					"Confucian Temple",
+					"Monastery",
+					"Observatory",
+					"Capitol Building"
+				],
+				"transport": ["Public Bathroom"]
+			}
+		},
+		"Landmarks and Outdoors": {
+			"default": "outdoors",
+			"except": {
+				"sights": [
+					"Historic and Protected Site",
+					"Monument",
+					"Memorial Site",
+					"Landmark Building",
+					"Archaeological Site",
+					"Castle",
+					"Palace",
+					"Ruin",
+					"Lighthouse",
+					"Tower",
+					"Windmill",
+					"Watermill",
+					"Guildhall",
+					"Fountain",
+					"Sculpture Garden",
+					"Plaza",
+					"Pedestrian Plaza",
+					"Scenic Lookout"
+				],
+				"activities": ["Hot Spring"],
+				"stay": ["Campground", "Mountain Hut"],
+				"other": [
+					"Bridge",
+					"Structure",
+					"Tunnel",
+					"Farm",
+					"Field",
+					"Tree",
+					"Well",
+					"Stable",
+					"Roof Deck",
+					"Canal Lock",
+					"Quarry",
+					"Natural Gas Field",
+					"Neighborhood",
+					"District",
+					"Borough",
+					"Village",
+					"Town",
+					"City",
+					"Municipality",
+					"County",
+					"State",
+					"States and Municipalities",
+					"Country"
+				]
+			}
+		},
+		"Health and Medicine": {
+			"default": "health"
+		},
+		"Arts and Entertainment": {
+			"default": "sights",
+			"except": {
+				"nightlife": [
+					"Karaoke Box",
+					"Music Venue",
+					"Rock Club",
+					"Night Club",
+					"Jazz and Blues Venue",
+					"Comedy Club",
+					"Strip Club",
+					"Dance Hall",
+					"Country Dance Club",
+					"Salsa Club",
+					"Samba School"
+				],
+				"activities": [
+					"Arcade",
+					"Pachinko Parlor",
+					"Gaming Cafe",
+					"VR Cafe",
+					"Amusement Park",
+					"Water Park",
+					"Zoo",
+					"Aquarium",
+					"Attraction",
+					"Fair",
+					"Carnival",
+					"Circus",
+					"Casino",
+					"Bowling Alley",
+					"Pool Hall",
+					"Bingo Center",
+					"Mini Golf Course",
+					"Disc Golf",
+					"Disc Golf Course",
+					"Go Kart Track",
+					"Laser Tag Center",
+					"Roller Rink",
+					"Escape Room",
+					"Stadium",
+					"Baseball Stadium",
+					"Basketball Stadium",
+					"Football Stadium",
+					"Hockey Stadium",
+					"Rugby Stadium",
+					"Soccer Stadium",
+					"Tennis Stadium",
+					"Track Stadium"
+				],
+				"errands": ["Internet Cafe", "Psychic and Astrologer"],
+				"services": ["Ticket Seller", "Party Center", "Country Club"],
+				"other": ["Zoo Exhibit", "Stadium Suite"]
+			}
+		},
+		"Sports and Recreation": {
+			"default": "activities",
+			"except": {
+				"errands": [
+					"Sports and Recreation",
+					"Gym",
+					"Gym and Studio",
+					"Outdoor Gym",
+					"Gym Pool",
+					"Personal Trainer",
+					"Yoga Studio",
+					"Pilates Studio",
+					"Cycle Studio",
+					"Dance Studio",
+					"Boxing Gym",
+					"Martial Arts Dojo",
+					"Gymnastics Center",
+					"Gymnastics",
+					"Swim School",
+					"Swimming Club",
+					"Recreation Center",
+					"Sports Club",
+					"Tennis Club",
+					"Soccer Club",
+					"Baseball Club",
+					"Basketball Club",
+					"Football Club",
+					"Hockey Club",
+					"Racquet Sport Club",
+					"Athletic Field",
+					"Baseball Field",
+					"Soccer Field",
+					"Football Field",
+					"Hockey Field",
+					"Rugby Pitch",
+					"Cricket Ground",
+					"Track",
+					"Tennis Court",
+					"Basketball Court",
+					"Volleyball Court",
+					"Badminton Court",
+					"Squash Court"
+				]
+			}
+		},
+		"Event": {
+			"default": "other"
+		},
+		"Overture restaurant": {
+			"default": "food"
+		},
+		"Overture fast_food_restaurant": {
+			"default": "food"
+		},
+		"Overture cafe": {
+			"default": "food",
+			"except": {
+				"errands": ["internet_cafe"]
+			}
+		},
+		"Overture coffee_shop": {
+			"default": "food"
+		},
+		"Overture smoothie_juice_bar": {
+			"default": "food"
+		},
+		"Overture food_and_beverage_store": {
+			"default": "errands",
+			"except": {
+				"food": ["patisserie_cake_shop", "custom_cakes_shop"],
+				"shops": ["specialty_foods_store", "cheese_shop", "honey_farm_shop"]
+			}
+		},
+		"Overture bar": {
+			"default": "nightlife"
+		},
+		"Overture brewery": {
+			"default": "nightlife"
+		},
+		"Overture winery": {
+			"default": "nightlife"
+		},
+		"Overture music_venue": {
+			"default": "nightlife",
+			"except": {
+				"sights": ["opera_and_ballet"],
+				"services": ["choir"]
+			}
+		},
+		"Overture nightlife_venue": {
+			"default": "nightlife"
+		},
+		"Overture museum": {
+			"default": "sights"
+		},
+		"Overture art_gallery": {
+			"default": "sights"
+		},
+		"Overture historic_site": {
+			"default": "sights"
+		},
+		"Overture theatre_venue": {
+			"default": "sights"
+		},
+		"Overture performing_arts_venue": {
+			"default": "sights"
+		},
+		"Overture movie_theater": {
+			"default": "sights"
+		},
+		"Overture science_attraction": {
+			"default": "sights"
+		},
+		"Overture park": {
+			"default": "outdoors",
+			"except": {
+				"activities": ["water_park"]
+			}
+		},
+		"Overture dog_park": {
+			"default": "outdoors"
+		},
+		"Overture skate_park": {
+			"default": "activities"
+		},
+		"Overture amusement_park": {
+			"default": "activities"
+		},
+		"Overture amusement_attraction": {
+			"default": "activities"
+		},
+		"Overture animal_attraction": {
+			"default": "activities"
+		},
+		"Overture books_music_and_video_store": {
+			"default": "shops",
+			"except": {
+				"errands": ["newspaper_and_magazines_store", "video_and_video_game_rental"]
+			}
+		},
+		"Overture hotel": {
+			"default": "stay"
+		},
+		"Overture lodging": {
+			"default": "stay"
+		},
+		"Overture private_lodging": {
+			"default": "stay"
+		},
+		"Overture arts_and_entertainment": {
+			"default": "other"
+		},
+		"OSM shop": {
+			"default": "errands",
+			"except": {
+				"food": ["bakery", "pastry", "confectionery", "chocolate", "coffee", "tea", "ice_cream"],
+				"shops": [
+					"mall",
+					"department_store",
+					"flea_market",
+					"books",
+					"music",
+					"video_games",
+					"games",
+					"anime",
+					"hobby",
+					"collector",
+					"model",
+					"toys",
+					"gift",
+					"souvenir",
+					"art",
+					"craft",
+					"pottery",
+					"stationery",
+					"antiques",
+					"second_hand",
+					"charity",
+					"boutique",
+					"leather",
+					"musical_instrument",
+					"camera",
+					"outdoor",
+					"cheese",
+					"candles",
+					"country_store"
+				],
+				"services": [
+					"estate_agent",
+					"funeral_directors",
+					"storage_rental",
+					"travel_agency",
+					"insurance"
+				],
+				"transport": ["fuel"]
+			}
+		},
+		"OSM craft": {
+			"default": "services",
+			"except": {
+				"food": ["confectionery", "bakery", "coffee_roaster"],
+				"nightlife": ["brewery", "winery", "distillery"],
+				"shops": ["handicraft", "pottery", "potter"]
+			}
+		},
+		"OSM office": {
+			"default": "services"
+		},
+		"OSM healthcare": {
+			"default": "health"
+		},
+		"OSM amenity": {
+			"default": "services",
+			"except": {
+				"food": ["restaurant", "cafe", "fast_food", "food_court", "ice_cream"],
+				"nightlife": ["bar", "pub", "biergarten", "nightclub"],
+				"sights": ["theatre", "arts_centre", "fountain"],
+				"shops": ["marketplace"],
+				"errands": ["bank", "car_wash", "car_repair", "dry_cleaning", "laundry"],
+				"transport": ["fuel", "car_rental", "toilets", "drinking_water"],
+				"health": ["pharmacy", "dentist", "doctors", "clinic", "veterinary"]
+			}
+		},
+		"OSM tourism": {
+			"default": "sights",
+			"except": {
+				"activities": ["zoo", "aquarium", "theme_park"],
+				"stay": ["hotel", "guest_house", "apartment", "hostel", "motel", "bed_and_breakfast"]
+			}
+		},
+		"OSM leisure": {
+			"default": "outdoors",
+			"except": {
+				"activities": ["bowling_alley"],
+				"errands": ["fitness_centre", "sports_centre"]
+			}
+		},
+		"OSM historic": {
+			"default": "sights"
+		},
+		"OSM natural": {
+			"default": "outdoors"
+		},
+		"OSM man_made": {
+			"default": "sights",
+			"except": {
+				"outdoors": ["pier"]
+			}
+		}
+	}
+}
