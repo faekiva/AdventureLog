@@ -3,6 +3,12 @@
 	import * as maplibregl from 'maplibre-gl';
 	import { Protocol } from 'pmtiles';
 	import { loadPlacesLayerFiles, type PlacesLayerFiles } from '#lib/map/placesLayers.js';
+	import {
+		DEFAULT_PLACE_KINDS,
+		placeColorExpression,
+		placeFilterExpression,
+		type PlaceKindId
+	} from '#lib/map/placeKinds.js';
 
 	export type BusinessPlace = {
 		id: string;
@@ -26,10 +32,18 @@
 		map?: any;
 		visible?: boolean;
 		variant?: 'business' | 'poi';
+		/** The kinds of place to draw; the rest stay in the tiles, hidden. */
+		kinds?: readonly PlaceKindId[];
 		onselect?: (place: BusinessPlace) => void;
 	}
 
-	let { map = undefined, visible = false, variant = 'business', onselect }: Props = $props();
+	let {
+		map = undefined,
+		visible = false,
+		variant = 'business',
+		kinds = DEFAULT_PLACE_KINDS,
+		onselect
+	}: Props = $props();
 
 	const variants = {
 		business: {
@@ -88,45 +102,6 @@
 		}
 	}
 
-	function colorExpression() {
-		if (variant === 'poi') {
-			return [
-				'match',
-				['get', 'category_group'],
-				'OSM leisure',
-				'#15803d',
-				'OSM natural',
-				'#0d9488',
-				'OSM tourism',
-				'#7c3aed',
-				'OSM historic',
-				'#b45309',
-				'OSM amenity',
-				'#0284c7',
-				'#64748b'
-			];
-		}
-		return [
-			'match',
-			['get', 'category_group'],
-			'Dining and Drinking',
-			'#ea580c',
-			'Retail',
-			'#2563eb',
-			'Arts and Entertainment',
-			'#9333ea',
-			'Landmarks and Outdoors',
-			'#15803d',
-			'Sports and Recreation',
-			'#d97706',
-			'Travel and Transportation',
-			'#0891b2',
-			'Health and Medicine',
-			'#0d9488',
-			'#475569'
-		];
-	}
-
 	function addLayers(m: any) {
 		if (!m || typeof m.addSource !== 'function') return;
 		if (!m.isStyleLoaded?.()) return;
@@ -146,10 +121,10 @@
 				'source-layer': conf.sourceLayer,
 				minzoom: conf.minzoom,
 				layout: { visibility: visible ? 'visible' : 'none' },
-				filter: ['has', 'name'],
+				filter: placeFilterExpression(kinds),
 				paint: {
 					'circle-radius': ['interpolate', ['linear'], ['zoom'], ...conf.radius],
-					'circle-color': colorExpression(),
+					'circle-color': placeColorExpression(),
 					'circle-opacity': ['case', ['==', ['get', 'unverified'], 1], 0.38, 0.92],
 					'circle-stroke-color': '#ffffff',
 					'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 1.4]
@@ -163,6 +138,7 @@
 				source: conf.source,
 				'source-layer': conf.sourceLayer,
 				minzoom: 15,
+				filter: placeFilterExpression(kinds),
 				layout: {
 					visibility: visible ? 'visible' : 'none',
 					'text-field': ['get', 'name'],
@@ -219,6 +195,9 @@
 		});
 	}
 
+	// Two of these layers share one canvas: only the one that set the pointer clears it.
+	let ownsCursor = false;
+
 	function handleMouseMove(e: any) {
 		const m = map;
 		if (!m || !visible) return;
@@ -233,7 +212,9 @@
 				hit = false;
 			}
 		}
-		canvas.style.cursor = hit ? 'pointer' : '';
+		if (hit) canvas.style.cursor = 'pointer';
+		else if (ownsCursor) canvas.style.cursor = '';
+		ownsCursor = hit;
 	}
 
 	onMount(() => {
@@ -274,6 +255,16 @@
 		const value = isVisible ? 'visible' : 'none';
 		for (const id of [cfg.dots, cfg.labels]) {
 			if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', value);
+		}
+	});
+
+	$effect(() => {
+		const m = map;
+		const filter = placeFilterExpression(kinds);
+		const cfg = conf;
+		if (!m) return;
+		for (const id of [cfg.dots, cfg.labels]) {
+			if (m.getLayer(id)) m.setFilter(id, filter);
 		}
 	});
 </script>

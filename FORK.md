@@ -40,6 +40,7 @@ One line per commit on top of the base tag, bottom-up:
 | `dawarich: review stops on a full-height map` | `/integrations/dawarich` shows one stop at a time beside a map that fills the screen (`StopMap`, `CandidateList`, `StopQueue`): places are labelled and picked on the map or in the list, “All stops” shows the queue as numbered pins with “Confirm all best guesses”, phones get a “Bigger map” toggle; camera and queue helpers live in `lib/dawarich.ts` with unit tests |
 | `dawarich: show the rest of the day while reviewing a stop` | `GET /api/integrations/dawarich/days/{day}/` (`services/dawarich/day.py`) lists one local day from AdventureLog's own data: visits, and the pending, skipped and ignored stops that did not become one; `DayStrip` under the review map shows it in time order, with pins and a “Whole day” view on the map; tests in `integrations/tests/dawarich/test_day.py` |
 | `dawarich: search places near the stop, from an index` | the picker's search reads `LocalPlace` rows within 10 km of the stop, nearest first, from the covering index `localplace_search_idx` (migration `0095_localplace_search_idx`, ~0.5 GB for 4M rows) instead of scanning the whole table; the nearby list keeps the closest places when there are more than it can show; tests in `integrations/tests/dawarich/test_local_places_search.py` |
+| `map: one Places toggle with kinds of place, everyday ones off` | replaces the Businesses and POIs toggles: `lib/map/placeKindRules.json` sorts the dataset's source categories into twelve kinds, `PlacesLayerControl.svelte` picks which are drawn (trip kinds by default, remembered in the browser), and the layers filter and colour by kind in the map style, so the tiles are unchanged |
 
 `scripts/sync-fork-upstream.mjs`, `scripts/run-sync-fork-upstream.mjs`, `scripts/tests/`,
 `AGENTS.md`, this file and `.github/workflows/fork-*.yml` are fork infrastructure (see `AGENTS.md`
@@ -47,12 +48,12 @@ One line per commit on top of the base tag, bottom-up:
 
 ## Notes for deployments
 
-- **Tiles are not in this repo.** The Businesses and POIs layers read `/tiles/regions.json` from
+- **Tiles are not in this repo.** The map's Places toggle draws a businesses and a POIs layer, which read `/tiles/regions.json` from
   the app's origin: when it is published (a version 1 manifest) they read
   `/tiles/places-businesses.pmtiles` and `/tiles/places-pois.pmtiles`, and when it is missing or
   unreadable they fall back to `/tiles/chicago-businesses.pmtiles` and
   `/tiles/chicago-osm-pois.pmtiles`. The tile files and the dataset loader for
-  `adventures_localplace` live outside the fork; without the tiles the two toggles appear and draw
+  `adventures_localplace` live outside the fork; without the tiles the Places toggle appears and draws
   nothing, and without the table `LOCAL_PLACES_ENABLED` must stay `false` (the default).
 - **`LOCAL_PLACES_ENABLED`** (default `false`) switches Nearby recommendations and Places search to
   the `LocalPlace` table. Places search takes the map centre as `near=lat,lon`: local rows answer

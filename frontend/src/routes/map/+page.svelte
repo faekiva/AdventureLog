@@ -74,6 +74,8 @@
 	import BusinessPlacesLayer, {
 		type BusinessPlace
 	} from '#lib/components/map/BusinessPlacesLayer.svelte';
+	import PlacesLayerControl from '#lib/components/map/PlacesLayerControl.svelte';
+	import { loadPlacesChoice, savePlacesChoice } from '#lib/map/placeKinds.js';
 	import StoreIcon from '~icons/mdi/storefront-outline';
 	import TreeIcon from '~icons/mdi/tree-outline';
 	import CategoryFilterDropdown from '#lib/components/CategoryFilterDropdown.svelte';
@@ -218,8 +220,8 @@
 	let modalLocationPrefill: Location | null = $state(null);
 	let modalLodgingPrefill: Lodging | null = $state(null);
 	let modalSkipQuickStart = $state(false);
-	let showBusinesses = $state(false);
-	let showPois = $state(false);
+	let places = $state(loadPlacesChoice(browser ? window.localStorage : { getItem: () => null }));
+	$effect(() => savePlacesChoice(window.localStorage, places));
 	let selectedBusiness = $state<BusinessPlace | null>(null);
 	let businessSaving = $state(false);
 
@@ -1331,13 +1333,15 @@
 						<BusinessPlacesLayer
 							map={mapInstance}
 							variant="business"
-							visible={showBusinesses}
+							visible={places.visible}
+							kinds={places.kinds}
 							onselect={handleBusinessSelect}
 						/>
 						<BusinessPlacesLayer
 							map={mapInstance}
 							variant="poi"
-							visible={showPois}
+							visible={places.visible}
+							kinds={places.kinds}
 							onselect={handleBusinessSelect}
 						/>
 
@@ -1541,30 +1545,7 @@
 				<div
 					class="flex items-center gap-2 justify-end w-full lg:w-auto lg:ml-auto pointer-events-none shrink-0"
 				>
-					<button
-						type="button"
-						class="btn btn-sm gap-1 pointer-events-auto shadow-md border-base-300 {showBusinesses
-							? 'btn-primary'
-							: 'bg-base-100/90'}"
-						onclick={() => (showBusinesses = !showBusinesses)}
-						aria-pressed={showBusinesses}
-						title="Merged Chicago places (Foursquare + Overture + OSM)"
-					>
-						<StoreIcon class="w-4 h-4" />
-						Businesses
-					</button>
-					<button
-						type="button"
-						class="btn btn-sm gap-1 pointer-events-auto shadow-md border-base-300 {showPois
-							? 'btn-primary'
-							: 'bg-base-100/90'}"
-						onclick={() => (showPois = !showPois)}
-						aria-pressed={showPois}
-						title="OpenStreetMap non-business POIs (parks, playgrounds, viewpoints, museums…)"
-					>
-						<TreeIcon class="w-4 h-4" />
-						POIs
-					</button>
+					<PlacesLayerControl bind:visible={places.visible} bind:kinds={places.kinds} />
 					<div class="pointer-events-auto shrink-0">
 						<MapFloatingControls
 							embedded
