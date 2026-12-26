@@ -2930,6 +2930,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/places/local/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a place from the local dataset
+         * @description The address, opening hours and contact details of a place drawn on the map.
+         */
+        get: operations["places_local"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/places/photo/": {
         parameters: {
             query?: never;
@@ -2986,6 +3006,28 @@ export interface paths {
          *     fails the answer is still 200, with no results and a `warning`.
          */
         get: operations["places_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/places/search-outward/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search for places, nearest area first
+         * @description Finds places by name in what the map shows, then in growing rings around it. Each answer
+         *     covers only ground the earlier ones did not. Reads the local places dataset alone: with no
+         *     results, use `GET /api/places/search/`, which also asks the map providers.
+         */
+        get: operations["places_search_outward"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5691,6 +5733,25 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        LocalPlace: {
+            readonly place_id: string;
+            readonly name: string;
+            readonly category: string;
+            readonly category_group: string;
+            readonly layer: string;
+            readonly address: string;
+            readonly website: string;
+            readonly phone: string;
+            readonly opening_hours: string;
+            readonly cuisine: string;
+            readonly wheelchair: string;
+            readonly source: string;
+            readonly unverified: boolean;
+            /** Format: double */
+            readonly latitude: number;
+            /** Format: double */
+            readonly longitude: number;
+        };
         /** @description The ``images`` and ``attachments`` fields of records that carry photos and files. */
         Location: {
             /** Format: uuid */
@@ -6154,6 +6215,11 @@ export interface components {
         MobileTokenResponse: {
             status: number;
             meta: components["schemas"]["_MobileTokenMeta"];
+        };
+        NearFirstResponse: {
+            results: components["schemas"]["PlaceSearchResult"][];
+            /** @description Ask again with this `step` for matches farther out; null when there is no more. */
+            next_step: number | null;
         };
         /** @description A model serializer that shows the owning ``user`` by uuid. */
         Note: {
@@ -18630,6 +18696,53 @@ export interface operations {
             };
         };
     };
+    places_local: {
+        parameters: {
+            query: {
+                /** @description The place id the map tiles carry. */
+                id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalPlace"];
+                };
+            };
+            /** @description The request was not valid. `fields` lists the problems for each input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing was found (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     places_photo: {
         parameters: {
             query?: {
@@ -18814,6 +18927,52 @@ export interface operations {
             };
             /** @description Too many requests (`throttled`). Wait and retry. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    places_search_outward: {
+        parameters: {
+            query: {
+                /** @description The map centre, as `lat,lon`. */
+                near: string;
+                /** @description What to look for in place names. */
+                q: string;
+                /** @description `next_step` of the previous answer; 0 starts at the view. */
+                step?: number;
+                /** @description What the map shows, as `west,south,east,north`. It is searched before anything else. */
+                view?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NearFirstResponse"];
+                };
+            };
+            /** @description The request was not valid. `fields` lists the problems for each input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+            /** @description No valid credentials were sent (`not_authenticated`), or an API key was rejected (`authentication_failed`). */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

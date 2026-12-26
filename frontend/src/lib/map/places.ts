@@ -47,7 +47,8 @@ export function toPlaceResult(result: Record<string, unknown>): PlaceSearchResul
 
 export async function searchPlaces(
 	query: string,
-	near?: { lat: number; lng: number } | null
+	near?: { lat: number; lng: number } | null,
+	signal?: AbortSignal
 ): Promise<PlacesSearchMeta> {
 	const params = new URLSearchParams({ q: query });
 	// The map centre: the local dataset answers only for places near it, and ranks them by
@@ -55,7 +56,7 @@ export async function searchPlaces(
 	if (near && Number.isFinite(near.lat) && Number.isFinite(near.lng)) {
 		params.set('near', `${near.lat},${near.lng}`);
 	}
-	const response = await fetch(`/api/places/search/?${params.toString()}`);
+	const response = await fetch(`/api/places/search/?${params.toString()}`, { signal });
 	const payload = await response.json();
 	if (!response.ok) {
 		throw new Error(apiErrorMessage(payload, 'Place search failed'));

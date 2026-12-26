@@ -10140,6 +10140,50 @@ paths:
           description: Too many requests (`throttled`). Wait and retry.
         '502':
           description: The provider failed (`upstream_error`).
+  /api/places/local/:
+    get:
+      operationId: places_local
+      description: The address, opening hours and contact details of a place drawn
+        on the map.
+      summary: Get a place from the local dataset
+      parameters:
+      - in: query
+        name: id
+        schema:
+          type: string
+          minLength: 1
+        description: The place id the map tiles carry.
+        required: true
+      tags:
+      - Places
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalPlace'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+          description: The request was not valid. `fields` lists the problems for
+            each input.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
+        '404':
+          description: Nothing was found (`not_found`).
   /api/places/photo/:
     get:
       operationId: places_photo
@@ -10346,6 +10390,70 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Too many requests (`throttled`). Wait and retry.
+  /api/places/search-outward/:
+    get:
+      operationId: places_search_outward
+      description: |-
+        Finds places by name in what the map shows, then in growing rings around it. Each answer
+        covers only ground the earlier ones did not. Reads the local places dataset alone: with no
+        results, use `GET /api/places/search/`, which also asks the map providers.
+      summary: Search for places, nearest area first
+      parameters:
+      - in: query
+        name: near
+        schema:
+          type: string
+          minLength: 1
+        description: The map centre, as `lat,lon`.
+        required: true
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 1
+        description: What to look for in place names.
+        required: true
+      - in: query
+        name: step
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+        description: '`next_step` of the previous answer; 0 starts at the view.'
+      - in: query
+        name: view
+        schema:
+          type: string
+        description: What the map shows, as `west,south,east,north`. It is searched
+          before anything else.
+      tags:
+      - Places
+      security:
+      - ApiKeyAuth: []
+      - ApiKeyAuthorization: []
+      - SessionTokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearFirstResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+          description: The request was not valid. `fields` lists the problems for
+            each input.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: No valid credentials were sent (`not_authenticated`), or an
+            API key was rejected (`authentication_failed`).
   /api/recommendations/:
     get:
       operationId: recommendations_retrieve
@@ -16726,6 +16834,72 @@ components:
       - span_end_index
       - start_datetime
       - updated_at
+    LocalPlace:
+      type: object
+      properties:
+        place_id:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        category:
+          type: string
+          readOnly: true
+        category_group:
+          type: string
+          readOnly: true
+        layer:
+          type: string
+          readOnly: true
+        address:
+          type: string
+          readOnly: true
+        website:
+          type: string
+          readOnly: true
+        phone:
+          type: string
+          readOnly: true
+        opening_hours:
+          type: string
+          readOnly: true
+        cuisine:
+          type: string
+          readOnly: true
+        wheelchair:
+          type: string
+          readOnly: true
+        source:
+          type: string
+          readOnly: true
+        unverified:
+          type: boolean
+          readOnly: true
+        latitude:
+          type: number
+          format: double
+          readOnly: true
+        longitude:
+          type: number
+          format: double
+          readOnly: true
+      required:
+      - address
+      - category
+      - category_group
+      - cuisine
+      - latitude
+      - layer
+      - longitude
+      - name
+      - opening_hours
+      - phone
+      - place_id
+      - source
+      - unverified
+      - website
+      - wheelchair
     Location:
       type: object
       description: The ``images`` and ``attachments`` fields of records that carry
@@ -17931,6 +18105,21 @@ components:
       required:
       - meta
       - status
+    NearFirstResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceSearchResult'
+        next_step:
+          type: integer
+          nullable: true
+          description: Ask again with this `step` for matches farther out; null when
+            there is no more.
+      required:
+      - next_step
+      - results
     Note:
       type: object
       description: A model serializer that shows the owning ``user`` by uuid.

@@ -4,7 +4,7 @@
 	import { createEventDispatcher, onMount } from 'svelte';
 	import { t } from 'svelte-i18n';
 	import type { MapSearchMode, Pin, PlaceSearchResult } from '#lib/types.js';
-	import { searchPlaces } from '#lib/map/places.js';
+	import { searchOutward, type MapView, type OutwardSearch } from '#lib/map/localPlaces.js';
 	import SearchIcon from '~icons/mdi/magnify';
 	import ClearIcon from '~icons/mdi/close';
 	import MapMarkerIcon from '~icons/mdi/map-marker';
@@ -21,6 +21,8 @@
 		randomDisabled?: boolean;
 		/** Where the map is, sent with a places search so local results come from around it. */
 		near?: { lat: number; lng: number } | null;
+		/** What the map shows right now; a places search starts there. */
+		getView?: () => MapView | null;
 	}
 
 	let {
@@ -30,7 +32,8 @@
 		isSearching = $bindable(false),
 		searchError = $bindable(null),
 		randomDisabled = false,
-		near = null
+		near = null,
+		getView = () => null
 	}: Props = $props();
 
 	const dispatch = createEventDispatcher<{
@@ -41,10 +44,15 @@
 		random: void;
 	}>();
 
-	let placeResults: PlaceSearchResult[] = $state([]);
+	const NOTHING_FOUND: OutwardSearch = { results: [], nextStep: null };
+	let found: OutwardSearch = $state.raw(NOTHING_FOUND);
+	let placeResults = $derived(found.results);
 	let showDropdown = $state(false);
 	let searchTimeout: ReturnType<typeof setTimeout>;
-	let placeProvider: string | null = null;
+	/** Ends the search in flight, so a slow answer never replaces a newer one. */
+	let running: AbortController | null = null;
+	/** Where the current search started: going farther has to continue from the same place. */
+	let origin: { near: { lat: number; lng: number }; view: MapView | null } | null = null;
 
 	const modes: {
 		id: MapSearchMode;
@@ -79,50 +87,64 @@
 
 	function handleModeChange(newMode: MapSearchMode) {
 		if (newMode === mode) return;
-		placeResults = [];
-		searchError = null;
+		resetPlaceSearch();
 		showDropdown = false;
 		dispatch('modeChange', newMode);
 	}
 
 	function handleInput() {
 		dispatch('queryChange', query);
-		if (mode !== 'places') {
-			placeResults = [];
-			searchError = null;
+		if (mode !== 'places' || query.trim().length < 3) {
+			resetPlaceSearch();
 			return;
 		}
 		clearTimeout(searchTimeout);
-		if (query.trim().length < 3) {
-			placeResults = [];
-			searchError = null;
-			isSearching = false;
-			return;
-		}
-		searchTimeout = setTimeout(runPlaceSearch, 300);
+		searchTimeout = setTimeout(startPlaceSearch, 200);
 	}
 
-	async function runPlaceSearch() {
-		const q = query.trim();
-		if (q.length < 3) return;
+	function resetPlaceSearch() {
+		clearTimeout(searchTimeout);
+		running?.abort();
+		running = null;
+		found = NOTHING_FOUND;
+		searchError = null;
+		isSearching = false;
+	}
+
+	function startPlaceSearch() {
+		origin = { near: near ?? { lat: 0, lng: 0 }, view: getView() };
+		// The old answer stays up until the first new one, so the list does not blink as you type.
+		void runPlaceSearch();
+	}
+
+	async function runPlaceSearch(from?: OutwardSearch) {
+		if (!origin) return;
+		running?.abort();
+		const search = (running = new AbortController());
 		isSearching = true;
 		searchError = null;
 		try {
-			const meta = await searchPlaces(q, near);
-			placeResults = meta.results;
-			placeProvider = meta.provider_used || null;
+			const show = (next: OutwardSearch) => {
+				if (running === search) found = next;
+			};
+			show(
+				await searchOutward(query.trim(), origin.near, origin.view, show, {
+					from,
+					signal: search.signal
+				})
+			);
 		} catch (err) {
-			placeResults = [];
+			if (running !== search) return;
+			found = NOTHING_FOUND;
 			searchError = err instanceof Error ? err.message : $t('map.search_error');
 		} finally {
-			isSearching = false;
+			if (running === search) isSearching = false;
 		}
 	}
 
 	function clearQuery() {
 		query = '';
-		placeResults = [];
-		searchError = null;
+		resetPlaceSearch();
 		dispatch('queryChange', '');
 	}
 
@@ -132,6 +154,9 @@
 	}
 
 	function selectPlace(place: PlaceSearchResult) {
+		running?.abort();
+		running = null;
+		isSearching = false;
 		showDropdown = false;
 		query = place.name;
 		dispatch('selectPlace', { place });
@@ -141,7 +166,7 @@
 		dispatch('random');
 	}
 
-	onMount(() => () => clearTimeout(searchTimeout));
+	onMount(() => resetPlaceSearch);
 </script>
 
 <div class="flex flex-col gap-1.5 sm:gap-2 w-full min-w-0">
@@ -208,7 +233,7 @@
 
 				{#if showDropdown}
 					<ul
-						class="absolute top-full left-0 right-0 z-50 mt-1 menu bg-base-100 rounded-box shadow-xl border border-base-300 max-h-64 overflow-y-auto p-1"
+						class="absolute top-full left-0 right-0 z-50 mt-1 menu w-full flex-nowrap bg-base-100 rounded-box shadow-xl border border-base-300 max-h-64 overflow-x-hidden overflow-y-auto p-1"
 						role="listbox"
 					>
 						{#if mode === 'my'}
@@ -223,28 +248,39 @@
 								</li>
 							{/each}
 						{:else if mode === 'places'}
+							{#each placeResults as place (place.id)}
+								<li>
+									<button type="button" onclick={() => selectPlace(place)}>
+										<div class="flex flex-col items-start min-w-0">
+											<span class="font-medium truncate w-full">{place.name}</span>
+											<span class="text-xs text-base-content/60 truncate w-full"
+												>{place.location}</span
+											>
+										</div>
+									</button>
+								</li>
+							{/each}
 							{#if isSearching}
 								<li class="px-3 py-2 text-sm text-base-content/60">
-									<span class="loading loading-spinner loading-xs"></span>
-									{$t('map.searching')}
+									<span class="flex items-center gap-2">
+										<span class="loading loading-spinner loading-xs"></span>
+										{$t('map.searching')}
+									</span>
 								</li>
 							{:else if searchError}
 								<li class="px-3 py-2 text-sm text-error">{searchError}</li>
-							{:else if placeResults.length === 0 && query.trim().length >= 3}
+							{:else if placeResults.length === 0}
 								<li class="px-3 py-2 text-sm text-base-content/60">{$t('map.no_results')}</li>
-							{:else}
-								{#each placeResults as place (place.id)}
-									<li>
-										<button type="button" onclick={() => selectPlace(place)}>
-											<div class="flex flex-col items-start min-w-0">
-												<span class="font-medium truncate w-full">{place.name}</span>
-												<span class="text-xs text-base-content/60 truncate w-full"
-													>{place.location}</span
-												>
-											</div>
-										</button>
-									</li>
-								{/each}
+							{:else if found.nextStep !== null}
+								<li>
+									<button
+										type="button"
+										class="text-sm text-primary"
+										onclick={() => runPlaceSearch(found)}
+									>
+										{$t('map.search_farther')}
+									</button>
+								</li>
 							{/if}
 						{/if}
 					</ul>

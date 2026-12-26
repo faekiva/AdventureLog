@@ -31,6 +31,7 @@ from adventures.services.places.photos import PHOTO_ERROR_MESSAGES, PhotoError, 
 from adventures.services.places.search import parse_near, search_places
 from adventures.throttling import ExternalGeocodeThrottle, ExternalWikipediaThrottle, PlacePhotoThrottle
 from adventures.utils.language import resolve_request_language
+from adventures.views.local_places import LocalPlacesMixin
 from core.exceptions import APIError
 from core.serializers import validated
 
@@ -40,7 +41,7 @@ _UPSTREAM = OpenApiResponse(description='The provider failed (`upstream_error`).
 _NOT_FOUND = OpenApiResponse(description='Nothing was found (`not_found`).')
 
 
-class PlacesViewSet(viewsets.ViewSet):
+class PlacesViewSet(LocalPlacesMixin, viewsets.ViewSet):
     """
     Lookups against the map and encyclopedia providers.
 

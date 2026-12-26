@@ -1,7 +1,7 @@
 """Which kind of place a ``LocalPlace`` row is, by the rules the map's Places layer uses.
 
-``place_kind_rules.json`` is a copy of the frontend's ``src/lib/map/placeKindRules.json`` (the two
-images build from separate directories); a frontend unit test keeps them identical.
+``place_kind_rules.json`` is the fork's copy of the rules; the dataset pipeline that writes the map's
+tiles has another, and the two have to change together.
 """
 
 import json

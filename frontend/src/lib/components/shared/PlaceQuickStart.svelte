@@ -170,7 +170,9 @@
 		}
 
 		try {
-			const response = await fetch(`/api/places/search/?q=${encodeURIComponent(query)}`);
+			const response = await fetch(
+				`/api/places/search/?q=${encodeURIComponent(query)}&near=${lat},${lng}`
+			);
 			if (!response.ok) {
 				return;
 			}
