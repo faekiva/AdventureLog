@@ -171,7 +171,7 @@ class VisitedRegionViewSet(_VisitedPlaceViewSet):
         return territory_of_region(place)
 
     def get_queryset(self):
-        queryset = VisitedRegion.objects.filter(user=self.request.user.id).select_related('region__country')
+        queryset = VisitedRegion.objects.filter(user=self.request.user.id).select_related('user', 'region__country')
         country = self.request.query_params.get('country')
         if self.action == 'list' and country:
             queryset = queryset.filter(region__country__country_code=country)
@@ -231,7 +231,7 @@ class VisitedCityViewSet(_VisitedPlaceViewSet):
     queryset = VisitedCity.objects.all()
 
     def get_queryset(self):
-        queryset = VisitedCity.objects.filter(user=self.request.user.id).select_related('city__region__country')
+        queryset = VisitedCity.objects.filter(user=self.request.user.id).select_related('user', 'city__region__country')
         region = self.request.query_params.get('region')
         if self.action == 'list' and region:
             queryset = queryset.filter(city__region=region)

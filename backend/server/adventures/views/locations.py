@@ -473,7 +473,7 @@ class LocationViewSet(ConditionalWritesMixin, ClientIdsMixin, PaginatedResponseM
                 raise NotFound('Collection not found.')
             center = collection_center(collection)
 
-        locations = Location.objects.filter(user=request.user).select_related('category')
+        locations = Location.objects.filter(user=request.user).select_related('category__user').prefetch_related('visits')
         query = params['q'].strip()
         if len(query) >= 2:
             locations = locations.filter(name__icontains=query)
