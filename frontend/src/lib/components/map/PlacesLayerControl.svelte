@@ -18,6 +18,17 @@
 
 	let open = $state(false);
 	let root: HTMLDivElement | undefined = $state();
+	let screenHeight = $state(0);
+
+	// The map page clips whatever runs past the screen, so the menu gets the room below the button.
+	// innerHeight, not vh: vh ignores a phone browser's address bar.
+	const MENU_MARGIN = 16;
+	const MENU_MIN_HEIGHT = 160;
+	let menuMaxHeight = $derived(
+		open && root
+			? Math.max(MENU_MIN_HEIGHT, screenHeight - root.getBoundingClientRect().bottom - MENU_MARGIN)
+			: MENU_MIN_HEIGHT
+	);
 
 	// Choosing kinds is asking to see them, so it also turns the layer on.
 	function choose(next: PlaceKindId[]) {
@@ -31,6 +42,7 @@
 </script>
 
 <svelte:window
+	bind:innerHeight={screenHeight}
 	onclick={(e) => {
 		if (open && !root?.contains(e.target as Node)) open = false;
 	}}
@@ -67,7 +79,8 @@
 
 	{#if open}
 		<div
-			class="absolute top-full mt-1 left-0 lg:left-auto lg:right-0 z-[100] w-72 max-w-[calc(100vw-1.5rem)] max-h-[70vh] overflow-y-auto overscroll-contain bg-base-100 rounded-xl border border-base-300 shadow-xl p-2"
+			class="absolute top-full mt-1 left-0 lg:left-auto lg:right-0 z-[100] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain bg-base-100 rounded-xl border border-base-300 shadow-xl p-2"
+			style:max-height="{menuMaxHeight}px"
 			role="group"
 			aria-label="Kinds of place"
 		>
