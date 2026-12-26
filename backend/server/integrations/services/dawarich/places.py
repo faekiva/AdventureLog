@@ -13,9 +13,10 @@ import math
 from datetime import datetime, timezone as dt_timezone
 
 from django.contrib.gis.geos import Polygon
-from django.db.models import Count, F, Max, Q
+from django.db.models import Count, Max, Q
 
 from adventures.models import LocalPlace, Location
+from adventures.services.places.local_queries import bounds_around, nearest_first, places_in
 from adventures.services.places.local_source import normalize_query
 from adventures.services.places.place_kinds import is_everyday_place
 from integrations.services.dawarich.stops import distance_m
@@ -150,13 +151,7 @@ def own_location_candidates(user, lat: float, lon: float, radius_m: float) -> li
 
 def _nearest_local_places(lat: float, lon: float, radius_m: float):
     """Local places in the box around the point, nearest first, so a slice keeps the closest."""
-    lat_min, lat_max, lon_min, lon_max = _bbox(lat, lon, radius_m)
-    north = F('latitude') - lat
-    east = (F('longitude') - lon) * math.cos(math.radians(lat))
-    return LocalPlace.objects.filter(
-        latitude__range=(lat_min, lat_max),
-        longitude__range=(lon_min, lon_max),
-    ).order_by(north * north + east * east, 'place_id')
+    return nearest_first(places_in(bounds_around(lat, lon, radius_m)), lat, lon)
 
 
 def local_place_candidates(lat: float, lon: float, radius_m: float, limit: int | None = None) -> list[dict]:
@@ -211,11 +206,8 @@ def _search_local_places(query: str, stop_lat: float, stop_lon: float) -> list[d
         matches = nearby
         for token in tokens:
             matches = matches.filter(**{lookup: token})
-        # Ids first: `localplace_search_idx` answers this without reading the table, which is
-        # what keeps a search fast where a city's rows are spread over the whole table.
-        ids = list(matches.values_list('place_id', flat=True)[:MAX_SEARCH_RESULTS])
-        if ids:
-            rows = LocalPlace.objects.filter(place_id__in=ids)
+        rows = matches[:MAX_SEARCH_RESULTS]
+        if rows:
             return [local_place_candidate(place, stop_lat, stop_lon) for place in rows]
     return []
 

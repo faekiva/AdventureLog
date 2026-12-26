@@ -339,7 +339,8 @@ def search_places(
     osm_error: Optional[str] = None
 
     local_results: Optional[List[Dict[str, Any]]] = None
-    if local_source.enabled():
+    # Coordinates are a question for the geocoders; no place is named after them.
+    if local_source.enabled() and not _query_looks_like_coordinates(normalized_query):
         providers_attempted.append("local")
         local_results = local_source.search_places(
             normalized_query,

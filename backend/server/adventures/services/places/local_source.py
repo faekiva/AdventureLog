@@ -14,6 +14,13 @@ from typing import Any, Dict, List, Optional
 from django.conf import settings
 
 from adventures.models import LocalPlace
+from adventures.services.places.local_queries import (
+    bounds_around,
+    name_contains,
+    name_index_finds,
+    nearest_first,
+    places_in,
+)
 
 MAX_NEARBY_SCAN = 4000
 EARTH_RADIUS_M = 6371000.0
@@ -51,12 +58,6 @@ def _distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     dp, dl = p2 - p1, math.radians(lon2 - lon1)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
-
-
-def _bbox(lat: float, lon: float, radius_m: float):
-    dlat = radius_m / 111320.0
-    dlon = radius_m / (111320.0 * max(0.1, math.cos(math.radians(lat))))
-    return lat - dlat, lat + dlat, lon - dlon, lon + dlon
 
 
 def _nearby_score(place: LocalPlace, distance_m: float, radius_m: float) -> float:
@@ -110,14 +111,8 @@ def _to_recommendation(place: LocalPlace, distance_m: float, category: str) -> D
 
 def nearby(lat: float, lon: float, radius_m: float, category: str, limit: int = 30) -> List[Dict[str, Any]]:
     """Places of ``category`` within ``radius_m`` of the point, best first."""
-    lat_min, lat_max, lon_min, lon_max = _bbox(lat, lon, radius_m)
-    rows = list(
-        LocalPlace.objects.filter(
-            latitude__range=(lat_min, lat_max),
-            longitude__range=(lon_min, lon_max),
-            rec_categories__contains=[category],
-        )[:MAX_NEARBY_SCAN]
-    )
+    in_category = places_in(bounds_around(lat, lon, radius_m)).filter(rec_categories__contains=[category])
+    rows = list(nearest_first(in_category, lat, lon)[:MAX_NEARBY_SCAN])
     scored = []
     for place in rows:
         distance = _distance_m(lat, lon, place.latitude, place.longitude)
@@ -183,23 +178,23 @@ def _to_search_result(place: LocalPlace, score: float) -> Dict[str, Any]:
     }
 
 
-def _matching_rows(tokens: List[str], bounds=None) -> List[LocalPlace]:
-    qs = LocalPlace.objects.all()
-    if bounds is not None:
-        lat_min, lat_max, lon_min, lon_max = bounds
-        qs = qs.filter(latitude__range=(lat_min, lat_max), longitude__range=(lon_min, lon_max))
-    for token in tokens:
-        qs = qs.filter(name_normalized__contains=token)
-    rows = list(qs[:400])
+def _matching_rows(tokens: List[str], near=None) -> List[LocalPlace]:
+    """The nearest name matches, or address matches when no name matches.
+
+    With no ``near`` only the name index narrows the table, so a text it cannot look up, and every
+    address, is left to the map providers.
+    """
+    if near is None:
+        if not any(name_index_finds(token) for token in tokens):
+            return []
+        return list(name_contains(LocalPlace.objects.all(), tokens)[:400])
+    places = nearest_first(places_in(bounds_around(*near, LOCAL_SEARCH_RADIUS_M)), *near)
+    rows = list(name_contains(places, tokens)[:400])
     if rows:
         return rows
-    qs = LocalPlace.objects.all()
-    if bounds is not None:
-        lat_min, lat_max, lon_min, lon_max = bounds
-        qs = qs.filter(latitude__range=(lat_min, lat_max), longitude__range=(lon_min, lon_max))
     for token in tokens:
-        qs = qs.filter(address__icontains=token)
-    return list(qs[:200])
+        places = places.filter(address__icontains=token)
+    return list(places[:200])
 
 
 def search_places(
@@ -212,15 +207,14 @@ def search_places(
 
     With a point, only rows within ``LOCAL_SEARCH_RADIUS_M`` can answer and they are ranked by
     text score, then distance from the point; nothing in range means no local answer, so the
-    caller falls through to its other providers. Without a point every match answers, as before.
+    caller falls through to its other providers. Without a point only names answer.
     """
     normalized = normalize_query(query)
     if not normalized:
         return []
     tokens = [t for t in normalized.split() if t]
     has_point = latitude is not None and longitude is not None
-    bounds = _bbox(latitude, longitude, LOCAL_SEARCH_RADIUS_M) if has_point else None
-    rows = _matching_rows(tokens, bounds)
+    rows = _matching_rows(tokens, (latitude, longitude) if has_point else None)
     if has_point:
         scored = [
             (place, _distance_m(latitude, longitude, place.latitude, place.longitude)) for place in rows

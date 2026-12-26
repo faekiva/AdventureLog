@@ -82,15 +82,21 @@ class CjkSearchTests(TestCase):
         make_place('jp-gusto', 'ガスト 渋谷店', 35.6581, 139.7013, address='東京都渋谷区', region='japan')
 
     def test_a_query_without_spaces_finds_a_longer_name(self):
-        results = search_places('一蘭')
+        results = search_places('一蘭', latitude=TOKYO[0], longitude=TOKYO[1])
         self.assertEqual([r['name'] for r in results], ['一蘭 渋谷店'])
 
     def test_a_voiced_kana_query_matches(self):
-        results = search_places('ガスト')
+        results = search_places('ガスト', latitude=TOKYO[0], longitude=TOKYO[1])
         self.assertEqual([r['name'] for r in results], ['ガスト 渋谷店'])
 
     def test_an_unrelated_japanese_query_finds_nothing(self):
-        self.assertEqual(search_places('寿司'), [])
+        self.assertEqual(search_places('寿司', latitude=TOKYO[0], longitude=TOKYO[1]), [])
+
+    def test_two_characters_with_no_map_position_are_left_to_the_map_providers(self):
+        # Given a text the name index cannot look up, when nothing narrows the search,
+        # then the whole table is not read for it
+        with self.assertNumQueries(0):
+            self.assertEqual(search_places('一蘭'), [])
 
 
 class LocationRankingTests(TestCase):
@@ -216,6 +222,16 @@ class ProviderFallthroughTests(TestCase):
         self.assertEqual(selection.provider_used, 'local')
         self.assertEqual(len(selection.results), 2)
         osm.assert_not_called()
+
+    @patch('adventures.services.places.search.osm_search')
+    def test_coordinates_go_straight_to_the_geocoder(self, osm):
+        # Given a click on the map, which is looked up as "lat,lon"
+        osm.return_value = ProviderResult(data=[OSM_RESULT])
+
+        with self.assertNumQueries(0):
+            selection = provider_search_places('41.94017,-87.65045')
+
+        self.assertEqual(selection.providers_attempted, ['osm'])
 
     @patch('adventures.services.places.search.osm_search')
     def test_no_local_match_falls_through(self, osm):
