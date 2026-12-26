@@ -1,73 +1,40 @@
 /**
- * Which PMTiles files the Businesses and POIs layers read.
+ * Where the map's Places layer reads each kind of place from.
  *
- * The tiles volume publishes `/tiles/regions.json` once several regions are in the dataset; when
- * it is there the layers read the multi-region files, and when it is missing (today's Chicago-only
- * volume) they keep reading the legacy Chicago files.
+ * The tiles volume holds one PMTiles file per kind, named in `/tiles/regions.json`. The map fetches
+ * only the kinds that are switched on, and each file was thinned against its own kind alone, so a
+ * rare place is not dropped to make room for the offices around it.
  */
 
-export type PlacesLayerFiles = {
-	businesses: string;
-	pois: string;
-};
-
-export const LEGACY_PLACES_LAYERS: PlacesLayerFiles = {
-	businesses: '/tiles/chicago-businesses.pmtiles',
-	pois: '/tiles/chicago-osm-pois.pmtiles'
-};
-
-export const REGION_PLACES_LAYERS: PlacesLayerFiles = {
-	businesses: '/tiles/places-businesses.pmtiles',
-	pois: '/tiles/places-pois.pmtiles'
-};
+import type { PlaceKindId } from './placeKinds.js';
 
 export const REGIONS_MANIFEST_URL = '/tiles/regions.json';
 
-export type RegionEntry = {
-	id: string;
-	name: string;
-	bbox: [number, number, number, number];
-	businesses?: number;
-	pois?: number;
-	built_at?: string;
-};
+export type PlaceTiles = Partial<Record<PlaceKindId, string>>;
 
-export type RegionsManifest = {
-	version: number;
-	generated_at?: string;
-	regions: RegionEntry[];
-};
+type Manifest = { generated_at?: string; kinds?: Record<string, string> };
 
-/** A manifest this frontend understands, or null for anything else. */
-export function parseRegionsManifest(payload: unknown): RegionsManifest | null {
-	if (!payload || typeof payload !== 'object') return null;
-	const manifest = payload as Partial<RegionsManifest>;
-	if (manifest.version !== 1 || !Array.isArray(manifest.regions)) return null;
-	return manifest as RegionsManifest;
-}
-
-/** The files to read for a manifest: the multi-region pair when there is one, else the legacy pair. */
-export function placesLayerFilesFor(manifest: RegionsManifest | null): PlacesLayerFiles {
-	return manifest ? REGION_PLACES_LAYERS : LEGACY_PLACES_LAYERS;
+/** A path per kind; the publish time in it lets the browser keep a file until the next publish. */
+export function placeTilesFor(manifest: unknown): PlaceTiles {
+	const { generated_at = '', kinds } = (manifest ?? {}) as Manifest;
+	if (!kinds || typeof kinds !== 'object') return {};
+	const version = encodeURIComponent(generated_at);
+	return Object.fromEntries(
+		Object.entries(kinds).map(([kind, file]) => [kind, `/tiles/${file}?v=${version}`])
+	);
 }
 
 type FetchLike = (
 	input: string,
-	init?: { cache?: string }
-) => Promise<{
-	ok: boolean;
-	json: () => Promise<unknown>;
-}>;
+	init?: { cache?: RequestCache }
+) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
 
-/** Read `/tiles/regions.json` and pick the tile files; any failure falls back to the legacy pair. */
-export async function loadPlacesLayerFiles(
-	fetchImpl: FetchLike = fetch as unknown as FetchLike
-): Promise<PlacesLayerFiles> {
+/** No files when the manifest is missing: the layer then draws nothing. */
+export async function loadPlaceTiles(fetchImpl: FetchLike = fetch): Promise<PlaceTiles> {
 	try {
-		const response = await fetchImpl(REGIONS_MANIFEST_URL, { cache: 'no-store' });
-		if (!response.ok) return LEGACY_PLACES_LAYERS;
-		return placesLayerFilesFor(parseRegionsManifest(await response.json()));
+		const response = await fetchImpl(REGIONS_MANIFEST_URL, { cache: 'no-cache' });
+		return response.ok ? placeTilesFor(await response.json()) : {};
 	} catch {
-		return LEGACY_PLACES_LAYERS;
+		return {};
 	}
 }

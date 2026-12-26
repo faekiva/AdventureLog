@@ -1,16 +1,9 @@
 /**
- * Which kind of place each dataset row is, and which kinds the map's Places layer shows.
+ * The kinds of place the map can show.
  *
- * The tiles carry the source's own `category_group` and `category` (Foursquare, Overture and
- * OpenStreetMap vocabularies, about 2,000 of them). `placeKindRules.json` sorts those into the
- * kinds below: a group has a default kind, and the categories listed under another kind are its
- * exceptions. Its `trip` kinds are on by default; the rest are one tap away.
- *
- * The backend ranks Dawarich candidates by the same rules, from its own copy of that file
- * (`services/places/place_kind_rules.json`): the two images build from separate directories.
+ * The dataset pipeline sorts its source categories into these and writes one tile file per kind;
+ * the backend ranks Dawarich candidates by the same rules (`place_kind_rules.json`).
  */
-
-import rules from './placeKindRules.json';
 
 export type PlaceKind = {
 	id: string;
@@ -97,38 +90,15 @@ export const PLACE_KINDS = [
 export type PlaceKindId = (typeof PLACE_KINDS)[number]['id'];
 
 /** Worth going to on a trip, so shown until the user says otherwise. */
-export const DEFAULT_PLACE_KINDS = rules.trip as PlaceKindId[];
-
-type GroupRule = { default: PlaceKindId; except?: Partial<Record<PlaceKindId, string[]>> };
-
-const FALLBACK: PlaceKindId = 'other';
-
-const RULES = rules.groups as Record<string, GroupRule>;
-
-function exceptions(rule: GroupRule): [PlaceKindId, string[]][] {
-	return Object.entries(rule.except ?? {}) as [PlaceKindId, string[]][];
-}
-
-/** A row's kind as a map style expression, so the map can filter and colour without new tiles. */
-export function placeKindExpression(): any[] {
-	const branches = Object.entries(RULES).flatMap(([group, rule]) => {
-		const listed = exceptions(rule).flatMap(([kind, names]) => [names, kind]);
-		return [
-			group,
-			listed.length ? ['match', ['get', 'category'], ...listed, rule.default] : rule.default
-		];
-	});
-	return ['match', ['get', 'category_group'], ...branches, FALLBACK];
-}
-
-export function placeFilterExpression(kinds: readonly PlaceKindId[]): any[] {
-	return ['all', ['has', 'name'], ['in', placeKindExpression(), ['literal', [...kinds]]]];
-}
-
-export function placeColorExpression(): any[] {
-	const colors = PLACE_KINDS.flatMap((k) => [k.id, k.color]);
-	return ['match', placeKindExpression(), ...colors, '#475569'];
-}
+export const DEFAULT_PLACE_KINDS: PlaceKindId[] = [
+	'food',
+	'nightlife',
+	'sights',
+	'outdoors',
+	'activities',
+	'shops',
+	'stay'
+];
 
 export type PlacesLayerChoice = { visible: boolean; kinds: PlaceKindId[] };
 

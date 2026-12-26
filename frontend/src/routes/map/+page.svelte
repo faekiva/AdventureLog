@@ -51,8 +51,6 @@
 	import FlagIcon from '~icons/mdi/flag';
 	import CityIcon from '~icons/mdi/city';
 	import CameraIcon from '~icons/mdi/camera';
-	import NewLocationModal from '#lib/components/locations/LocationModal.svelte';
-	import LodgingModal from '#lib/components/lodging/LodgingModal.svelte';
 	import FullMap from '#lib/components/map/FullMap.svelte';
 	import MapSearchBar from '#lib/components/map/MapSearchBar.svelte';
 	import {
@@ -71,9 +69,12 @@
 		type ImagePinProperties
 	} from '#lib/map/imagePins.js';
 	import MapFloatingControls from '#lib/components/map/MapFloatingControls.svelte';
-	import BusinessPlacesLayer, {
-		type BusinessPlace
-	} from '#lib/components/map/BusinessPlacesLayer.svelte';
+	import PlacesLayer, { type MapPlace } from '#lib/components/map/PlacesLayer.svelte';
+	import {
+		fetchLocalPlace,
+		type LocalPlaceDetails,
+		type MapView
+	} from '#lib/map/localPlaces.js';
 	import PlacesLayerControl from '#lib/components/map/PlacesLayerControl.svelte';
 	import { loadPlacesChoice, savePlacesChoice } from '#lib/map/placeKinds.js';
 	import StoreIcon from '~icons/mdi/storefront-outline';
@@ -222,7 +223,10 @@
 	let modalSkipQuickStart = $state(false);
 	let places = $state(loadPlacesChoice(browser ? window.localStorage : { getItem: () => null }));
 	$effect(() => savePlacesChoice(window.localStorage, places));
-	let selectedBusiness = $state<BusinessPlace | null>(null);
+	/** A place picked off the map: its name at once, the rest when `details` arrives. */
+	type SelectedBusiness = MapPlace &
+		Partial<LocalPlaceDetails> & { details: Promise<LocalPlaceDetails | null> };
+	let selectedBusiness = $state.raw<SelectedBusiness | null>(null);
 	let businessSaving = $state(false);
 
 	const PIN_SOURCE_ID = 'map-pins';
@@ -870,14 +874,27 @@
 		}
 	}
 
-	function handleBusinessSelect(place: BusinessPlace) {
-		selectedBusiness = place;
+	function handleBusinessSelect(place: MapPlace) {
+		// Without its details a place can still be saved by name and position.
+		const details = fetchLocalPlace(place.id).catch(() => null);
+		selectedBusiness = { ...place, details };
 		newMarker = null;
+		void details.then((loaded) => {
+			if (loaded && selectedBusiness?.details === details) {
+				selectedBusiness = { ...loaded, ...place, details };
+			}
+		});
 	}
 
-	function businessDescription(place: BusinessPlace): string | null {
+	function currentMapView(): MapView | null {
+		const bounds = mapInstance?.getBounds();
+		if (!bounds) return null;
+		return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
+	}
+
+	function businessDescription(place: Partial<LocalPlaceDetails>): string | null {
 		const lines = [
-			place.hours ? `Hours: ${place.hours}` : '',
+			place.opening_hours ? `Hours: ${place.opening_hours}` : '',
 			place.cuisine ? `Cuisine: ${place.cuisine}` : '',
 			place.wheelchair ? `Wheelchair access: ${place.wheelchair}` : ''
 		].filter(Boolean);
@@ -885,16 +902,17 @@
 	}
 
 	async function saveBusiness() {
-		const place = selectedBusiness;
-		if (!place || businessSaving) return;
+		const picked = selectedBusiness;
+		if (!picked || businessSaving) return;
 		businessSaving = true;
 		try {
+			const place = { ...(await picked.details), ...picked };
 			// place.id is a dataset id (fsq:... / osm:...), not a Google place id: leave place_id out.
 			const resolved = await resolveQuickAddPayload({
 				name: place.name,
 				latitude: place.lat,
 				longitude: place.lng,
-				location: place.address,
+				location: place.address ?? '',
 				website: place.website || null,
 				phone_number: place.phone || null,
 				description: businessDescription(place),
@@ -921,9 +939,10 @@
 		}
 	}
 
-	function openBusinessDetails() {
-		const place = selectedBusiness;
-		if (!place) return;
+	async function openBusinessDetails() {
+		const picked = selectedBusiness;
+		if (!picked) return;
+		const place = { ...(await picked.details), ...picked };
 		modalLocationPrefill = {
 			...createEmptyLocation(),
 			name: place.name,
@@ -1330,16 +1349,8 @@
 							on:select={handleSelectRecommendation}
 						/>
 
-						<BusinessPlacesLayer
+						<PlacesLayer
 							map={mapInstance}
-							variant="business"
-							visible={places.visible}
-							kinds={places.kinds}
-							onselect={handleBusinessSelect}
-						/>
-						<BusinessPlacesLayer
-							map={mapInstance}
-							variant="poi"
 							visible={places.visible}
 							kinds={places.kinds}
 							onselect={handleBusinessSelect}
@@ -1375,7 +1386,7 @@
 					>
 						<div class="flex items-start gap-2">
 							<div class="p-2 bg-primary/10 rounded-lg shrink-0">
-								{#if selectedBusiness.kind === 'poi'}
+								{#if selectedBusiness.layer === 'poi'}
 									<TreeIcon class="w-5 h-5 text-primary" />
 								{:else}
 									<StoreIcon class="w-5 h-5 text-primary" />
@@ -1388,8 +1399,8 @@
 										.filter(Boolean)
 										.join(' · ')}
 								</p>
-								{#if selectedBusiness.hours}
-									<p class="text-xs text-base-content/75">🕒 {selectedBusiness.hours}</p>
+								{#if selectedBusiness.opening_hours}
+									<p class="text-xs text-base-content/75">🕒 {selectedBusiness.opening_hours}</p>
 								{/if}
 								{#if selectedBusiness.cuisine}
 									<p class="text-xs text-base-content/75">🍽 {selectedBusiness.cuisine}</p>
@@ -1507,6 +1518,7 @@
 							bind:query={searchQuery}
 							{filteredPins}
 							near={viewportCenter}
+							getView={currentMapView}
 							randomDisabled={randomEligiblePins.length === 0}
 							on:modeChange={(e) => handleSearchModeChange(e.detail)}
 							on:queryChange={(e) => (searchQuery = e.detail)}
@@ -1847,35 +1859,39 @@
 </div>
 
 {#if createModalOpen}
-	<NewLocationModal
-		on:close={() => {
-			createModalOpen = false;
-			modalLocationPrefill = null;
-		}}
-		on:save={createNewAdventure}
-		on:create={createNewAdventure}
-		{initialLatLng}
-		user={data.user}
-		locationToEdit={modalLocationPrefill}
-		skipQuickStart={modalSkipQuickStart}
-		bind:location={locationBeingUpdated}
-	/>
+	{#await import('#lib/components/locations/LocationModal.svelte') then { default: NewLocationModal }}
+		<NewLocationModal
+			on:close={() => {
+				createModalOpen = false;
+				modalLocationPrefill = null;
+			}}
+			on:save={createNewAdventure}
+			on:create={createNewAdventure}
+			{initialLatLng}
+			user={data.user}
+			locationToEdit={modalLocationPrefill}
+			skipQuickStart={modalSkipQuickStart}
+			bind:location={locationBeingUpdated}
+		/>
+	{/await}
 {/if}
 
 {#if lodgingModalOpen && modalLodgingPrefill}
-	<LodgingModal
-		user={data.user}
-		lodgingToEdit={modalLodgingPrefill}
-		on:close={() => {
-			lodgingModalOpen = false;
-			modalLodgingPrefill = null;
-		}}
-		on:save={() => {
-			lodgingModalOpen = false;
-			modalLodgingPrefill = null;
-			addToast('success', $t('map.add_as_lodging'));
-		}}
-	/>
+	{#await import('#lib/components/lodging/LodgingModal.svelte') then { default: LodgingModal }}
+		<LodgingModal
+			user={data.user}
+			lodgingToEdit={modalLodgingPrefill}
+			on:close={() => {
+				lodgingModalOpen = false;
+				modalLodgingPrefill = null;
+			}}
+			on:save={() => {
+				lodgingModalOpen = false;
+				modalLodgingPrefill = null;
+				addToast('success', $t('map.add_as_lodging'));
+			}}
+		/>
+	{/await}
 {/if}
 
 <style>
