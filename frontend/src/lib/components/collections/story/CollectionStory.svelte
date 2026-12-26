@@ -15,7 +15,6 @@
 	import ImageDisplayModal from '#lib/components/ImageDisplayModal.svelte';
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import StoryEntryCard from './StoryEntryCard.svelte';
-	import StoryMap from './StoryMap.svelte';
 	import CommentThread from '../discussion/CommentThread.svelte';
 	import CommentMultiple from '~icons/mdi/comment-multiple-outline';
 	import ShareVariant from '~icons/mdi/share-variant';
@@ -206,15 +205,17 @@
 {/if}
 
 {#snippet map(mapClass: string)}
-	<StoryMap
-		pins={story.pins}
-		tracks={story.tracks}
-		{activeChapter}
-		{focusKey}
-		highlightKey={hoverEntry}
-		onPinClick={selectPin}
-		{mapClass}
-	/>
+	{#await import('./StoryMap.svelte') then { default: StoryMap }}
+		<StoryMap
+			pins={story.pins}
+			tracks={story.tracks}
+			{activeChapter}
+			{focusKey}
+			highlightKey={hoverEntry}
+			onPinClick={selectPin}
+			{mapClass}
+		/>
+	{/await}
 	<span
 		class="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-base-100/90 px-3 py-1 text-xs font-semibold shadow"
 	>

@@ -34,7 +34,6 @@
 	import MapMarkerDistanceIcon from '~icons/mdi/map-marker-distance';
 	import CardAccountDetails from '~icons/mdi/card-account-details';
 	import { dateFormatFromUser } from '#lib/dateFormat.js';
-	import TransportationModal from '#lib/components/transportation/TransportationModal.svelte';
 	import CashMultiple from '~icons/mdi/cash-multiple';
 	import { DEFAULT_CURRENCY, formatMoney, toMoneyValue } from '#lib/money.js';
 	import ExternalMapLinks from '#lib/components/shared/ExternalMapLinks.svelte';
@@ -306,12 +305,14 @@
 {/if}
 
 {#if isEditModalOpen}
-	<TransportationModal
-		on:close={() => (isEditModalOpen = false)}
-		user={data.user}
-		transportationToEdit={transportation}
-		bind:transportation
-	/>
+	{#await import('#lib/components/transportation/TransportationModal.svelte') then { default: TransportationModal }}
+		<TransportationModal
+			on:close={() => (isEditModalOpen = false)}
+			user={data.user}
+			transportationToEdit={transportation}
+			bind:transportation
+		/>
+	{/await}
 {/if}
 
 {#if isImageModalOpen && transportation}

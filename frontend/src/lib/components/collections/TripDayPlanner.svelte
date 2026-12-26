@@ -55,11 +55,7 @@
 	import DayFileRows from './DayFileRows.svelte';
 	import DayPlacementModal from './DayPlacementModal.svelte';
 	import type { LinkScope } from './LinkItemsModal.svelte';
-	import LocationModal from '#lib/components/locations/LocationModal.svelte';
-	import LodgingModal from '#lib/components/lodging/LodgingModal.svelte';
-	import TransportationModal, {
-		createEmptyTransportation
-	} from '#lib/components/transportation/TransportationModal.svelte';
+	import { createEmptyTransportation } from '#lib/emptyTransportation.js';
 	import NoteViewDialog from '#lib/components/NoteViewDialog.svelte';
 	import ChecklistViewDialog from '#lib/components/ChecklistViewDialog.svelte';
 	import NoteModal from '#lib/components/NoteModal.svelte';
@@ -1941,39 +1937,45 @@
 {/if}
 
 {#if openModal === 'location'}
-	<LocationModal
-		on:close={closeLocationModal}
-		on:quickAddCreated={(e) => handleQuickAdd('location', e)}
-		{user}
-		locationToEdit={locationToEdit ?? undefined}
-		bind:location={locationDraft}
-		{collection}
-		initialVisitDate={null}
-		initialPhotoDate={locationToEdit ? null : createDate}
-	/>
+	{#await import('#lib/components/locations/LocationModal.svelte') then { default: LocationModal }}
+		<LocationModal
+			on:close={closeLocationModal}
+			on:quickAddCreated={(e) => handleQuickAdd('location', e)}
+			{user}
+			locationToEdit={locationToEdit ?? undefined}
+			bind:location={locationDraft}
+			{collection}
+			initialVisitDate={null}
+			initialPhotoDate={locationToEdit ? null : createDate}
+		/>
+	{/await}
 {/if}
 
 {#if openModal === 'lodging'}
-	<LodgingModal
-		on:close={closeLodgingModal}
-		on:quickAddCreated={(e) => handleQuickAdd('lodging', e)}
-		{user}
-		{lodgingToEdit}
-		bind:lodging={lodgingDraft}
-		{collection}
-		initialVisitDate={lodgingToEdit ? null : createDate}
-	/>
+	{#await import('#lib/components/lodging/LodgingModal.svelte') then { default: LodgingModal }}
+		<LodgingModal
+			on:close={closeLodgingModal}
+			on:quickAddCreated={(e) => handleQuickAdd('lodging', e)}
+			{user}
+			{lodgingToEdit}
+			bind:lodging={lodgingDraft}
+			{collection}
+			initialVisitDate={lodgingToEdit ? null : createDate}
+		/>
+	{/await}
 {/if}
 
 {#if openModal === 'transportation'}
-	<TransportationModal
-		on:close={closeTransportationModal}
-		{user}
-		transportationToEdit={transportationToEdit ?? undefined}
-		bind:transportation={transportationDraft}
-		{collection}
-		initialVisitDate={transportationToEdit ? null : createDate}
-	/>
+	{#await import('#lib/components/transportation/TransportationModal.svelte') then { default: TransportationModal }}
+		<TransportationModal
+			on:close={closeTransportationModal}
+			{user}
+			transportationToEdit={transportationToEdit ?? undefined}
+			bind:transportation={transportationDraft}
+			{collection}
+			initialVisitDate={transportationToEdit ? null : createDate}
+		/>
+	{/await}
 {/if}
 
 {#if viewing?.type === 'note' && viewing.row.object}

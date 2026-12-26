@@ -32,7 +32,6 @@
 	import CashMultiple from '~icons/mdi/cash-multiple';
 	import CardAccountDetails from '~icons/mdi/card-account-details';
 	import { dateFormatFromUser } from '#lib/dateFormat.js';
-	import LodgingModal from '#lib/components/lodging/LodgingModal.svelte';
 	import { DEFAULT_CURRENCY, formatMoney, toMoneyValue } from '#lib/money.js';
 	import ExternalMapLinks from '#lib/components/shared/ExternalMapLinks.svelte';
 	import { contentImagesToGeoJson, EMPTY_IMAGE_PIN_GEOJSON } from '#lib/map/imagePins.js';
@@ -167,12 +166,14 @@
 {/if}
 
 {#if isEditModalOpen}
-	<LodgingModal
-		on:close={() => (isEditModalOpen = false)}
-		user={data.user}
-		lodgingToEdit={lodging}
-		bind:lodging
-	/>
+	{#await import('#lib/components/lodging/LodgingModal.svelte') then { default: LodgingModal }}
+		<LodgingModal
+			on:close={() => (isEditModalOpen = false)}
+			user={data.user}
+			lodgingToEdit={lodging}
+			bind:lodging
+		/>
+	{/await}
 {/if}
 
 {#if isImageModalOpen && lodging}

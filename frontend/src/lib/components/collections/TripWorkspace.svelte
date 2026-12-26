@@ -3,7 +3,6 @@
 	import type { Collection } from '#lib/types.js';
 	import { planPins } from '#lib/collections/plan.js';
 	import { CatalogFilters } from '#lib/collections/catalog.svelte.js';
-	import CollectionMap from './CollectionMap.svelte';
 	import TripDayPlanner from './TripDayPlanner.svelte';
 	import type { LinkScope } from './LinkItemsModal.svelte';
 
@@ -54,24 +53,26 @@
 	<div
 		class="h-[42%] overflow-hidden rounded-box lg:col-start-2 lg:row-start-1 lg:h-full lg:min-h-0"
 	>
-		<CollectionMap
-			bind:collection
-			{user}
-			canModify={canModify && !readMode}
-			embedded
-			mapClass="h-full w-full"
-			planPins={pins}
-			{selectedDay}
-			{highlightedDay}
-			onPinSelect={scrollToPin}
-			filters={children ? catalogFilters : undefined}
-			numberedPins={!children}
-			pinStyleToggle={Boolean(children) && !folder}
-			clusterEnabled={folder}
-			clusterOptions={{ radius: 300, maxZoom: 8, minPoints: 2 }}
-			autoFit={folder}
-			dayPicker={!children}
-		/>
+		{#await import('./CollectionMap.svelte') then { default: CollectionMap }}
+			<CollectionMap
+				bind:collection
+				{user}
+				canModify={canModify && !readMode}
+				embedded
+				mapClass="h-full w-full"
+				planPins={pins}
+				{selectedDay}
+				{highlightedDay}
+				onPinSelect={scrollToPin}
+				filters={children ? catalogFilters : undefined}
+				numberedPins={!children}
+				pinStyleToggle={Boolean(children) && !folder}
+				clusterEnabled={folder}
+				clusterOptions={{ radius: 300, maxZoom: 8, minPoints: 2 }}
+				autoFit={folder}
+				dayPicker={!children}
+			/>
+		{/await}
 	</div>
 
 	<div

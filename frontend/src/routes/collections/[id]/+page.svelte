@@ -35,9 +35,6 @@
 	import LinkItemsModal from '#lib/components/collections/LinkItemsModal.svelte';
 	import type { LinkScope } from '#lib/components/collections/LinkItemsModal.svelte';
 	import { placementType, showsDayPlanner, type PlanObjectType } from '#lib/collections/plan.js';
-	import CollectionRecommendationView from '#lib/components/collections/CollectionRecommendationView.svelte';
-	import CollectionMap from '#lib/components/collections/CollectionMap.svelte';
-	import CollectionStats from '#lib/components/collections/CollectionStats.svelte';
 	import CollectionCosts from '#lib/components/collections/CollectionCosts.svelte';
 	import CollectionCalendar from '#lib/components/collections/CollectionCalendar.svelte';
 	import { DEFAULT_CURRENCY } from '#lib/money.js';
@@ -66,7 +63,6 @@
 	} from '#lib/components/collections/CollectionShareSheet.svelte';
 	import { STORY_GROUP_NAMES } from '#lib/collections/story.js';
 	import CollectionStory from '#lib/components/collections/story/CollectionStory.svelte';
-	import CollectionStoryTab from '#lib/components/collections/story/CollectionStoryTab.svelte';
 	import BookOpenPageVariant from '~icons/mdi/book-open-page-variant';
 	import CommentMultipleOutline from '~icons/mdi/comment-multiple-outline';
 	import CollectionDiscussion from '#lib/components/collections/discussion/CollectionDiscussion.svelte';
@@ -78,9 +74,6 @@
 	import { linkLocationToCollection } from '#lib/collection-membership.js';
 	import NoteModal from '#lib/components/NoteModal.svelte';
 	import ChecklistModal from '#lib/components/ChecklistModal.svelte';
-	import LodgingModal from '#lib/components/lodging/LodgingModal.svelte';
-	import TransportationModal from '#lib/components/transportation/TransportationModal.svelte';
-	import LocationModal from '#lib/components/locations/LocationModal.svelte';
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
 
 	interface Props {
@@ -1028,51 +1021,55 @@
 {/if}
 
 {#if isLocationModalOpen && collection}
-	<LocationModal
-		on:close={() => {
-			adventureToEdit = null;
-			locationModalInitialStep = null;
-			isLocationModalOpen = false;
-		}}
-		user={data.user}
-		{collection}
-		locationToEdit={adventureToEdit}
-		initialStep={locationModalInitialStep}
-		on:save={(e) => {
-			upsertCollectionItem('locations', e.detail);
-			adventureToEdit = null;
-			locationModalInitialStep = null;
-			isLocationModalOpen = false;
-		}}
-		on:create={(e) => {
-			upsertCollectionItem('locations', e.detail);
-			adventureToEdit = null;
-			locationModalInitialStep = null;
-			isLocationModalOpen = false;
-		}}
-	/>
+	{#await import('#lib/components/locations/LocationModal.svelte') then { default: LocationModal }}
+		<LocationModal
+			on:close={() => {
+				adventureToEdit = null;
+				locationModalInitialStep = null;
+				isLocationModalOpen = false;
+			}}
+			user={data.user}
+			{collection}
+			locationToEdit={adventureToEdit}
+			initialStep={locationModalInitialStep}
+			on:save={(e) => {
+				upsertCollectionItem('locations', e.detail);
+				adventureToEdit = null;
+				locationModalInitialStep = null;
+				isLocationModalOpen = false;
+			}}
+			on:create={(e) => {
+				upsertCollectionItem('locations', e.detail);
+				adventureToEdit = null;
+				locationModalInitialStep = null;
+				isLocationModalOpen = false;
+			}}
+		/>
+	{/await}
 {/if}
 
 {#if isTransportationModalOpen && collection}
-	<TransportationModal
-		on:close={() => {
-			transportationToEdit = null;
-			isTransportationModalOpen = false;
-		}}
-		user={data.user}
-		{collection}
-		{transportationToEdit}
-		on:save={(e) => {
-			upsertCollectionItem('transportations', e.detail);
-			transportationToEdit = null;
-			isTransportationModalOpen = false;
-		}}
-		on:create={(e) => {
-			upsertCollectionItem('transportations', e.detail);
-			transportationToEdit = null;
-			isTransportationModalOpen = false;
-		}}
-	/>
+	{#await import('#lib/components/transportation/TransportationModal.svelte') then { default: TransportationModal }}
+		<TransportationModal
+			on:close={() => {
+				transportationToEdit = null;
+				isTransportationModalOpen = false;
+			}}
+			user={data.user}
+			{collection}
+			{transportationToEdit}
+			on:save={(e) => {
+				upsertCollectionItem('transportations', e.detail);
+				transportationToEdit = null;
+				isTransportationModalOpen = false;
+			}}
+			on:create={(e) => {
+				upsertCollectionItem('transportations', e.detail);
+				transportationToEdit = null;
+				isTransportationModalOpen = false;
+			}}
+		/>
+	{/await}
 {/if}
 
 {#if isChecklistModalOpen && collection}
@@ -1098,25 +1095,27 @@
 {/if}
 
 {#if isLodgingModalOpen && collection}
-	<LodgingModal
-		on:close={() => {
-			lodgingToEdit = null;
-			isLodgingModalOpen = false;
-		}}
-		{collection}
-		user={data.user}
-		{lodgingToEdit}
-		on:save={(e) => {
-			upsertCollectionItem('lodging', e.detail);
-			lodgingToEdit = null;
-			isLodgingModalOpen = false;
-		}}
-		on:create={(e) => {
-			upsertCollectionItem('lodging', e.detail);
-			lodgingToEdit = null;
-			isLodgingModalOpen = false;
-		}}
-	/>
+	{#await import('#lib/components/lodging/LodgingModal.svelte') then { default: LodgingModal }}
+		<LodgingModal
+			on:close={() => {
+				lodgingToEdit = null;
+				isLodgingModalOpen = false;
+			}}
+			{collection}
+			user={data.user}
+			{lodgingToEdit}
+			on:save={(e) => {
+				upsertCollectionItem('lodging', e.detail);
+				lodgingToEdit = null;
+				isLodgingModalOpen = false;
+			}}
+			on:create={(e) => {
+				upsertCollectionItem('lodging', e.detail);
+				lodgingToEdit = null;
+				isLodgingModalOpen = false;
+			}}
+		/>
+	{/await}
 {/if}
 
 {#if !collection && !notFound}
@@ -1574,12 +1573,14 @@
 					<!-- Stats View -->
 					{#if currentView === 'story'}
 						<div class="h-full min-h-0">
-							<CollectionStoryTab
-								{collection}
-								{dateFormat}
-								{isOwner}
-								onOpenShare={() => openShareSheet('story')}
-							/>
+							{#await import('#lib/components/collections/story/CollectionStoryTab.svelte') then { default: CollectionStoryTab }}
+								<CollectionStoryTab
+									{collection}
+									{dateFormat}
+									{isOwner}
+									onOpenShare={() => openShareSheet('story')}
+								/>
+							{/await}
 						</div>
 					{/if}
 
@@ -1590,7 +1591,9 @@
 					{/if}
 
 					{#if currentView === 'stats'}
-						<CollectionStats {collection} user={data.user} />
+						{#await import('#lib/components/collections/CollectionStats.svelte') then { default: CollectionStats }}
+							<CollectionStats {collection} user={data.user} />
+						{/await}
 					{/if}
 
 					<!-- Map View -->
@@ -1599,13 +1602,15 @@
 							<div class="card-body flex min-h-0 flex-1 flex-col">
 								<h2 class="card-title text-2xl mb-4">🗺️ {$t('navbar.map')}</h2>
 								<div class="min-h-0 flex-1 overflow-hidden rounded-lg shadow-lg">
-									<CollectionMap
-										bind:collection
-										user={data.user}
-										canModify={canModifyCollection}
-										embedded
-										mapClass="h-full w-full"
-									/>
+									{#await import('#lib/components/collections/CollectionMap.svelte') then { default: CollectionMap }}
+										<CollectionMap
+											bind:collection
+											user={data.user}
+											canModify={canModifyCollection}
+											embedded
+											mapClass="h-full w-full"
+										/>
+									{/await}
 								</div>
 							</div>
 						</div>
@@ -1620,7 +1625,9 @@
 					<!-- Recommendations View -->
 					{#if currentView === 'recommendations' && canModifyCollection}
 						<div class="h-full min-h-0">
-							<CollectionRecommendationView bind:collection user={data.user} />
+							{#await import('#lib/components/collections/CollectionRecommendationView.svelte') then { default: CollectionRecommendationView }}
+								<CollectionRecommendationView bind:collection user={data.user} />
+							{/await}
 						</div>
 					{/if}
 				</div>

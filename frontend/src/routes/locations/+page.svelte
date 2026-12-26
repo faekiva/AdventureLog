@@ -16,7 +16,6 @@
 	import Calendar from '~icons/mdi/calendar';
 	import Tag from '~icons/mdi/tag';
 	import Compass from '~icons/mdi/compass';
-	import NewLocationModal from '#lib/components/locations/LocationModal.svelte';
 
 	interface Props {
 		data: any;
@@ -202,17 +201,19 @@
 </svelte:head>
 
 {#if isLocationModalOpen}
-	<NewLocationModal
-		on:close={() => {
-			isLocationModalOpen = false;
-			locationModalInitialStep = null;
-			refreshAfterEdit();
-		}}
-		user={data.user}
-		locationToEdit={adventureToEdit}
-		bind:location={locationBeingUpdated}
-		initialStep={locationModalInitialStep}
-	/>
+	{#await import('#lib/components/locations/LocationModal.svelte') then { default: NewLocationModal }}
+		<NewLocationModal
+			on:close={() => {
+				isLocationModalOpen = false;
+				locationModalInitialStep = null;
+				refreshAfterEdit();
+			}}
+			user={data.user}
+			locationToEdit={adventureToEdit}
+			bind:location={locationBeingUpdated}
+			initialStep={locationModalInitialStep}
+		/>
+	{/await}
 {/if}
 
 {#if is_category_modal_open}

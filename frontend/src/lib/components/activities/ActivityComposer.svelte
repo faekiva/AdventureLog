@@ -9,7 +9,6 @@
 	import ActivityForm from './ActivityForm.svelte';
 	import ActivityImportList from './ActivityImportList.svelte';
 	import ActivitySourcePicker from './ActivitySourcePicker.svelte';
-	import ActivityTrackPreview from './ActivityTrackPreview.svelte';
 	import {
 		applyAnalysis,
 		applyProviderActivity,
@@ -289,11 +288,13 @@
 		{/each}
 
 		{#if previewGeojson}
-			<ActivityTrackPreview
-				geojson={previewGeojson}
-				sportType={draft.sportType}
-				{measurementSystem}
-			/>
+			{#await import('./ActivityTrackPreview.svelte') then { default: ActivityTrackPreview }}
+				<ActivityTrackPreview
+					geojson={previewGeojson}
+					sportType={draft.sportType}
+					{measurementSystem}
+				/>
+			{/await}
 		{/if}
 
 		<ActivityForm bind:draft {sources} {trails} {measurementSystem} />

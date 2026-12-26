@@ -25,7 +25,6 @@
 	import { getActivityColor, normalizeBasemapType, isVisitAllDay, copyToClipboard } from '#lib';
 	import ActivityCard from '#lib/components/cards/ActivityCard.svelte';
 	import TrailCard from '#lib/components/cards/TrailCard.svelte';
-	import NewLocationModal from '#lib/components/locations/LocationModal.svelte';
 	import MergeLocationModal from '#lib/components/locations/MergeLocationModal.svelte';
 	import CallMerge from '~icons/mdi/call-merge';
 	import CashMultiple from '~icons/mdi/cash-multiple';
@@ -419,12 +418,14 @@
 {/if}
 
 {#if isEditModalOpen}
-	<NewLocationModal
-		on:close={closeEditModal}
-		user={data.user}
-		locationToEdit={adventure}
-		bind:location={locationDraft}
-	/>
+	{#await import('#lib/components/locations/LocationModal.svelte') then { default: NewLocationModal }}
+		<NewLocationModal
+			on:close={closeEditModal}
+			user={data.user}
+			locationToEdit={adventure}
+			bind:location={locationDraft}
+		/>
+	{/await}
 {/if}
 
 {#if isImageModalOpen && adventure}
