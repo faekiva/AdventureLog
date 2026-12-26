@@ -44,6 +44,11 @@ One line per commit on top of the base tag, bottom-up:
 | `dawarich: list everyday places last in the stop review` | candidates the map hides by default (offices, clinics, errands) come after the rest under their own heading, and the best guess prefers a trip place within 100 m; name searches stay nearest first. `services/places/place_kind_rules.json` is a copy of the frontend's rules, kept identical by `placeKinds.test.ts` |
 | `dawarich: list every place around a stop` | no 500-place cap on the nearby list. `GET …/stops/` returns each stop with only its best `guess`; the review page reads a stop's places when it is opened (`…/candidates?limit=200` for the closest, then all of them when `has_more`) and preloads the next stop, and the list draws rows as it is scrolled; tests in `integrations/tests/dawarich/test_dense_places.py` and `CandidateList.svelte.test.ts` |
 | `map: keep the Places menu on the screen on phones` | the kinds-of-place menu is as tall as the room below its button instead of `70vh`, which ran past the bottom of the map page and hid the last buttons; tests in `PlacesLayerControl.svelte.test.ts` |
+| `places: spatial and name indexes for the places table` | `LocalPlace` has one GiST index on the position and one trigram index on the name (migration `0096_localplace_spatial_indexes`, needs `pg_trgm`) in place of six b-trees; every read goes through `services/places/local_queries.py`, coordinates skip the table, and without a map position only names the index can look up are searched there |
+| `places: search outward from the map` | `GET /api/places/search-outward/` (`services/places/step_search.py`): the view first, then rings to 50 km that leave out what was already read, `next_step` to go on; the map's search bar shows each area as it answers, in a list that only scrolls vertically. `GET /api/places/local/` reads one place |
+| `map: one tile file per kind of place` | `PlacesLayer.svelte` fetches only the kinds that are on, from the `kinds` in `/tiles/regions.json`, so nothing is thinned out by a kind that is hidden; details are read when a place is picked |
+| `frontend: load maps and editors when they are opened` | the location, lodging and transportation editors and the trip page's map, stats, story and recommendations are `{#await import(…)}`; gzipped script goes from 540 to 108 KB on `/locations` and from 866 to 327 KB on a trip |
+| `api: fewer queries for visited places and location suggestions` | `select_related`/`prefetch_related` where a query ran per row |
 
 `scripts/sync-fork-upstream.mjs`, `scripts/run-sync-fork-upstream.mjs`, `scripts/tests/`,
 `AGENTS.md`, this file and `.github/workflows/fork-*.yml` are fork infrastructure (see `AGENTS.md`
@@ -51,13 +56,12 @@ One line per commit on top of the base tag, bottom-up:
 
 ## Notes for deployments
 
-- **Tiles are not in this repo.** The map's Places toggle draws a businesses and a POIs layer, which read `/tiles/regions.json` from
-  the app's origin: when it is published (a version 1 manifest) they read
-  `/tiles/places-businesses.pmtiles` and `/tiles/places-pois.pmtiles`, and when it is missing or
-  unreadable they fall back to `/tiles/chicago-businesses.pmtiles` and
-  `/tiles/chicago-osm-pois.pmtiles`. The tile files and the dataset loader for
-  `adventures_localplace` live outside the fork; without the tiles the Places toggle appears and draws
-  nothing, and without the table `LOCAL_PLACES_ENABLED` must stay `false` (the default).
+- **Tiles are not in this repo.** The map's Places toggle reads `/tiles/regions.json` from the app's
+  origin: `kinds` names one PMTiles file per kind of place, asked for as `?v=<generated_at>` so they
+  can be cached for good. Without it the toggle draws nothing. The tile files and the dataset loader
+  for `adventures_localplace` live outside the fork, and carry a copy of
+  `backend/server/adventures/services/places/place_kind_rules.json`: change both together. Without the
+  table `LOCAL_PLACES_ENABLED` must stay `false` (the default).
 - **`LOCAL_PLACES_ENABLED`** (default `false`) switches Nearby recommendations and Places search to
   the `LocalPlace` table. Places search takes the map centre as `near=lat,lon`: local rows answer
   only within 50 km of it, ranked by text score then distance, and outside that range (or when

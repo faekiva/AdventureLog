@@ -8,7 +8,7 @@ release tag plus the fork's commit stack (see [FORK.md](FORK.md)).
 
 1. **Prefer not editing upstream files.** A change that can live in a new file — a new service, a
    new component, a new setting read with a safe default — is ours outright and never conflicts on
-   sync. `LOCAL_PLACES_ENABLED` and the `BusinessPlacesLayer` component follow this rule.
+   sync. `LOCAL_PLACES_ENABLED` and the `PlacesLayer` component follow this rule.
 2. **When an upstream file has to change, keep the edit surgical.** Least lines, existing structure
    and formatting, one focused commit per concern, so upstream's diffs apply cleanly. A change that
    can be turned off by default (`LOCAL_PLACES_ENABLED`, `COOKIE_DOMAIN`) must leave upstream's
