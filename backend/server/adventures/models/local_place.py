@@ -48,6 +48,8 @@ class LocalPlace(models.Model):
         db_table = 'adventures_localplace'
         # Each index here is 100-300 MB on the full dataset, so there is one per kind of question:
         # where (map searches, Nearby, Dawarich stops), what name, and which region the loader swaps.
+        # A fourth, localplace_address_trgm_idx on UPPER(address), is made with SQL in 0097: Django writes
+        # an operator class on an expression only with django.contrib.postgres installed.
         indexes = [
             GistIndex(LocalPlacePoint(), name='localplace_point_idx'),
             GinIndex(fields=['name_normalized'], opclasses=['gin_trgm_ops'], name='localplace_name_trgm_idx'),

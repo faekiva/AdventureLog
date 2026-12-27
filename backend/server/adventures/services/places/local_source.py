@@ -15,6 +15,7 @@ from django.conf import settings
 
 from adventures.models import LocalPlace
 from adventures.services.places.local_queries import (
+    address_contains,
     bounds_around,
     name_contains,
     name_index_finds,
@@ -181,8 +182,8 @@ def _to_search_result(place: LocalPlace, score: float) -> Dict[str, Any]:
 def _matching_rows(tokens: List[str], near=None) -> List[LocalPlace]:
     """The nearest name matches, or address matches when no name matches.
 
-    With no ``near`` only the name index narrows the table, so a text it cannot look up, and every
-    address, is left to the map providers.
+    With no ``near`` only the name index narrows the table, so a text it cannot look up is left to
+    the map providers, and so is every address: they know more of them (``search_addresses``).
     """
     if near is None:
         if not any(name_index_finds(token) for token in tokens):
@@ -192,9 +193,7 @@ def _matching_rows(tokens: List[str], near=None) -> List[LocalPlace]:
     rows = list(name_contains(places, tokens)[:400])
     if rows:
         return rows
-    for token in tokens:
-        places = places.filter(address__icontains=token)
-    return list(places[:200])
+    return list(address_contains(places, tokens)[:200])
 
 
 def search_places(
@@ -227,4 +226,15 @@ def search_places(
             _to_search_result(place, _search_score(place, normalized)) for place, _ in scored[:limit]
         ]
     rows.sort(key=lambda p: (-_search_score(p, normalized), p.name))
+    return [_to_search_result(place, _search_score(place, normalized)) for place in rows[:limit]]
+
+
+def search_addresses(query: str, limit: int = 20) -> List[Dict[str, Any]]:
+    """Places anywhere whose address holds every word, for a query the map providers cannot answer."""
+    normalized = normalize_query(query)
+    tokens = normalized.split()
+    if not any(name_index_finds(token) for token in tokens):
+        return []
+    rows = list(address_contains(LocalPlace.objects.all(), tokens)[:200])
+    rows.sort(key=lambda place: (-_search_score(place, normalized), place.name))
     return [_to_search_result(place, _search_score(place, normalized)) for place in rows[:limit]]

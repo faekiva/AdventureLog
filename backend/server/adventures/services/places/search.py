@@ -404,6 +404,9 @@ def search_places(
     elif osm_results:
         provider_used = "osm"
         results = osm_results
+    elif local_results is not None and (addresses := local_source.search_addresses(normalized_query, max_results)):
+        provider_used = "local"
+        results = addresses
     else:
         error_message = google_error or osm_error or "No locations found for the given query."
         return ProviderSearchResult(

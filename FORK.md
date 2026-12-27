@@ -49,6 +49,7 @@ One line per commit on top of the base tag, bottom-up:
 | `map: one tile file per kind of place` | `PlacesLayer.svelte` fetches only the kinds that are on, from the `kinds` in `/tiles/regions.json`, so nothing is thinned out by a kind that is hidden; details are read when a place is picked |
 | `frontend: load maps and editors when they are opened` | the location, lodging and transportation editors and the trip page's map, stats, story and recommendations are `{#await import(…)}`; gzipped script goes from 540 to 108 KB on `/locations` and from 866 to 327 KB on a trip |
 | `api: fewer queries for visited places and location suggestions` | `select_related`/`prefetch_related` where a query ran per row |
+| `places: find places by address without a map position` | a trigram index on `UPPER(address)` (migration `0097_localplace_address_idx`, SQL because Django needs `django.contrib.postgres` installed to write it); when neither the names nor Nominatim/Google answer a search, the places whose address holds every word do; tests in `adventures/tests/places/test_address_search.py` |
 
 `scripts/sync-fork-upstream.mjs`, `scripts/run-sync-fork-upstream.mjs`, `scripts/tests/`,
 `AGENTS.md`, this file and `.github/workflows/fork-*.yml` are fork infrastructure (see `AGENTS.md`

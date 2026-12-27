@@ -1,6 +1,7 @@
-"""Reading ``LocalPlace`` by position (``localplace_point_idx``) and by name (``localplace_name_trgm_idx``).
+"""Reading ``LocalPlace`` by position (``localplace_point_idx``), name (``localplace_name_trgm_idx``)
+and address (``localplace_address_trgm_idx``).
 
-The table holds millions of rows on a slow disk: a query that uses neither index takes most of a minute.
+The table holds millions of rows: a query that uses none of these indexes reads all of it.
 """
 
 import math
@@ -10,7 +11,7 @@ from typing import Iterable, Tuple
 from django.contrib.gis.geos import Polygon
 from django.db import connection, models
 from django.db.models import QuerySet
-from django.db.models.functions import StrIndex
+from django.db.models.functions import StrIndex, Upper
 
 from adventures.models import LocalPlace
 from adventures.models.local_place import LocalPlacePoint
@@ -62,7 +63,7 @@ def _index_reads_other_scripts() -> bool:
 
 
 def name_index_finds(token: str) -> bool:
-    """Whether ``localplace_name_trgm_idx`` can look the token up. It needs three letters."""
+    """Whether the name and address indexes can look the token up. They need three letters."""
     return len(token) >= 3 and (token.isascii() or _index_reads_other_scripts())
 
 
@@ -74,4 +75,14 @@ def name_contains(places: QuerySet[LocalPlace], tokens: Iterable[str]) -> QueryS
             # Not LIKE: Postgres would still choose the name index for it and read all of that.
             position = StrIndex('name_normalized', models.Value(token))
             places = places.alias(**{f'found_{number}': position}).filter(**{f'found_{number}__gt': 0})
+    return places
+
+
+def address_contains(places: QuerySet[LocalPlace], tokens: Iterable[str]) -> QuerySet[LocalPlace]:
+    for number, token in enumerate(tokens):
+        if name_index_finds(token):
+            places = places.filter(address__icontains=token)
+        else:
+            position = StrIndex(Upper('address'), Upper(models.Value(token)))
+            places = places.alias(**{f'address_{number}': position}).filter(**{f'address_{number}__gt': 0})
     return places
