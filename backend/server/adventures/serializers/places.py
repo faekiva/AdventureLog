@@ -35,6 +35,14 @@ class PlaceSearchQuerySerializer(LanguageQuerySerializer):
             'it and are ranked by distance from it; outside that range the map providers answer.'
         ),
     )
+    suggest = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text=(
+            'Set for text a person typed: when it finds little or nothing, a language model, if the '
+            'server has one, is asked how the place is written locally and that is searched instead.'
+        ),
+    )
 
 
 class PlaceSearchResultSerializer(serializers.Serializer):

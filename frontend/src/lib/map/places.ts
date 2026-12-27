@@ -45,12 +45,13 @@ export function toPlaceResult(result: Record<string, unknown>): PlaceSearchResul
 	};
 }
 
+/** Finds places for text a person typed; the server may ask a language model when nothing matches. */
 export async function searchPlaces(
 	query: string,
 	near?: { lat: number; lng: number } | null,
 	signal?: AbortSignal
 ): Promise<PlacesSearchMeta> {
-	const params = new URLSearchParams({ q: query });
+	const params = new URLSearchParams({ q: query, suggest: 'true' });
 	// The map centre: the local dataset answers only for places near it, and ranks them by
 	// distance from it; without it local matches answer wherever they are, as they always have.
 	if (near && Number.isFinite(near.lat) && Number.isFinite(near.lng)) {

@@ -163,6 +163,7 @@
 		loading = true;
 		try {
 			const response = await searchPlaces(trimmed);
+			if (trimmed !== query.trim()) return;
 			placeItems = response.results.map((place) => ({
 				kind: 'place' as const,
 				id: place.id,
@@ -171,10 +172,12 @@
 				url: `/map?lat=${place.lat}&lng=${place.lng}&zoom=14`
 			}));
 		} catch (err) {
+			if (trimmed !== query.trim()) return;
 			error = (err as Error).message || 'Place search failed';
 			placeItems = [];
 		} finally {
-			loading = false;
+			// A slow answer to an older text must not end the wait for the newer one.
+			if (trimmed === query.trim()) loading = false;
 		}
 	}, 300);
 

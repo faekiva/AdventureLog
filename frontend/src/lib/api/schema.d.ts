@@ -18892,6 +18892,8 @@ export interface operations {
                 near?: string;
                 /** @description What to look for: a name or address, or `lat,lon` to find what is at a point. */
                 q: string;
+                /** @description Set for text a person typed: when it finds little or nothing, a language model, if the server has one, is asked how the place is written locally and that is searched instead. */
+                suggest?: boolean;
             };
             header?: never;
             path?: never;

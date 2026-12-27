@@ -31,6 +31,21 @@ class AddressSearchTests(TestCase):
         self.assertEqual(selection.provider_used, 'local')
         self.assertEqual({r['name'] for r in selection.results}, {'ららぽーと福岡', '伊都きんぐ'})
 
+    def test_either_way_of_writing_the_block_finds_both(self, osm):
+        osm.return_value = ProviderResult(data=[])
+
+        names = {r['name'] for r in search_places('博多区那珂6丁目23-1').results}
+
+        self.assertEqual(names, {'ららぽーと福岡', '伊都きんぐ'})
+
+    def test_a_longer_house_number_is_another_address(self, osm):
+        osm.return_value = ProviderResult(data=[])
+        make_place('next-door', 'となり', 33.5647, 130.4402, address='博多区那珂6-23-12, 福岡市', region='japan')
+
+        self.assertNotIn('となり', [r['name'] for r in search_places('那珂6-23-1').results])
+        # But it is better than nothing when the exact one is not known
+        self.assertEqual([r['name'] for r in search_places('那珂6-23-12').results], ['となり'])
+
     def test_letter_case_does_not_matter(self, osm):
         osm.return_value = ProviderResult(data=[])
 

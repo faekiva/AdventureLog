@@ -273,8 +273,11 @@
 
 		isSearching = true;
 		try {
-			const response = await fetch(`/api/places/search/?q=${encodeURIComponent(query)}`);
+			const response = await fetch(
+				`/api/places/search/?suggest=true&q=${encodeURIComponent(query)}`
+			);
 			const payload = await response.json();
+			if (query !== searchQuery) return;
 			const rawResults = payload?.results || [];
 			searchProvider = payload?.provider_used || null;
 			searchResults = Array.isArray(rawResults) ? rawResults.map(toPlaceResult) : [];

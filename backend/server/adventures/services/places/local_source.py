@@ -9,9 +9,11 @@ Rows come from an out-of-band dataset load into ``LocalPlace`` and are read only
 import math
 import unicodedata
 import re
-from typing import Any, Dict, List, Optional
+from collections import Counter
+from typing import Any, Dict, List, Optional, Tuple
 
 from django.conf import settings
+from django.db.models.functions import Length, Upper
 
 from adventures.models import LocalPlace
 from adventures.services.places.local_queries import (
@@ -229,12 +231,73 @@ def search_places(
     return [_to_search_result(place, _search_score(place, normalized)) for place in rows[:limit]]
 
 
+def _address_text(address: str) -> str:
+    """An address as words, with 6丁目23-1 and 6-23-1 written alike."""
+    return normalize_query(address.replace('丁目', '-').replace('番地', '-').replace('番', '-'))
+
+
+def _at_exactly(places: List[LocalPlace], address: str) -> List[LocalPlace]:
+    """The places at that very address if there are any: 5-3-2 is not 5-3-21."""
+    wanted = f'{_address_text(address)} '
+    return [place for place in places if wanted in f'{_address_text(place.address)} '] or places
+
+
+_JAPANESE_ADDRESS = re.compile(r'(?:.*[都道府県市区郡])?(?P<ward>[^市区]+[市区])(?P<district>\D+)(?P<block>\d+(?: \d+)+)')
+_BLOCK_SEPARATOR = '(丁目|番地?|[-−－ー‐])+'
+MAX_DISTRICTS = 30
+
+
+def same_block_elsewhere(address: str) -> Tuple[str, Dict[str, str]]:
+    """For a Japanese address: its ward, and every district there that has a block with that number,
+    with the address. 博多区中6-23-1 does not exist; the one that does is 博多区那珂6-23-1."""
+    parts = _JAPANESE_ADDRESS.fullmatch(_address_text(address))
+    if not parts or not name_index_finds(parts['ward']):
+        return '', {}
+    ward, numbers = parts['ward'], parts['block'].split()
+    block = _BLOCK_SEPARATOR.join(numbers)
+    found = (
+        LocalPlace.objects.filter(address__icontains=ward)
+        .alias(upper_address=Upper('address'))
+        .filter(upper_address__regex=f'{ward}[^0-9]{{1,12}}{block}([^0-9]|$)')
+        .values_list('address', flat=True)[:2000]
+    )
+    named = re.compile(f'{ward}(\\D{{1,12}}?)(?:{_BLOCK_SEPARATOR.join(numbers)})(?!\\d)')
+    districts = [match[1].strip() for text in found if (match := named.search(text))]
+    common = [name for name, _ in Counter(name for name in districts if name).most_common(MAX_DISTRICTS)]
+    return ward, {name: f'{ward}{name}{"-".join(numbers)}' for name in common}
+
+
+def _buildings_first(places: List[LocalPlace]) -> List[LocalPlace]:
+    """The mall before its shops: a building is the place that others there carry in their name or address."""
+    texts = [f'{place.name_normalized} {normalize_query(place.address)}' for place in places]
+
+    def mentions(place: LocalPlace) -> int:
+        name = place.name_normalized
+        return sum(name in text for text in texts) if len(name) >= 3 else 0
+
+    return sorted(places, key=mentions, reverse=True)
+
+
+def search_landmarks(query: str, limit: int = 20) -> List[Dict[str, Any]]:
+    """Name matches anywhere, a mall before the shops named after it. For a text that names one kind
+    of place, like the malls of a chain; ``search_places`` keeps the first few hundred of any."""
+    normalized = normalize_query(query)
+    tokens = normalized.split()
+    if not any(name_index_finds(token) for token in tokens):
+        return []
+    # The mall's name is the shortest: its shops add their own to it.
+    rows = list(name_contains(LocalPlace.objects.all(), tokens).order_by(Length('name_normalized'), 'place_id')[:400])
+    rows.sort(key=lambda place: (-_search_score(place, normalized), place.name))
+    return [_to_search_result(place, _search_score(place, normalized)) for place in _buildings_first(rows)[:limit]]
+
+
 def search_addresses(query: str, limit: int = 20) -> List[Dict[str, Any]]:
     """Places anywhere whose address holds every word, for a query the map providers cannot answer."""
-    normalized = normalize_query(query)
+    normalized = _address_text(query)
     tokens = normalized.split()
     if not any(name_index_finds(token) for token in tokens):
         return []
     rows = list(address_contains(LocalPlace.objects.all(), tokens)[:200])
     rows.sort(key=lambda place: (-_search_score(place, normalized), place.name))
+    rows = _buildings_first(_at_exactly(rows, query))
     return [_to_search_result(place, _search_score(place, normalized)) for place in rows[:limit]]

@@ -449,6 +449,14 @@ OSM_CACHE_TIMEOUT = int(getenv('OSM_CACHE_TIMEOUT', str(60 * 60 * 24)))
 # recommendations and Places search read it instead of contacting Overpass/Nominatim/Google.
 LOCAL_PLACES_ENABLED = getenv('LOCAL_PLACES_ENABLED', 'false').lower() == 'true'
 
+# A language model that suggests how a place is written locally when a typed search finds little or
+# nothing. It is sent the typed text and, for an address, names of districts from the places dataset;
+# never a user's own places. Off unless the URL of an OpenAI-compatible API
+# and a model are set; PLACES_LLM_TOKEN_FILE is a file with the bearer token, if it wants one.
+PLACES_LLM_URL = getenv('PLACES_LLM_URL', '')
+PLACES_LLM_MODEL = getenv('PLACES_LLM_MODEL', '')
+PLACES_LLM_TOKEN_FILE = getenv('PLACES_LLM_TOKEN_FILE', '')
+
 # Map tiles drawn into exported PDFs (trip books and field guides). The server fetches them while it
 # makes the file; if they cannot be fetched the maps are drawn without a basemap. Set
 # PDF_MAP_TILES=false to never contact the tile server. The URL takes {z}, {x} and {y}; an "@2x"

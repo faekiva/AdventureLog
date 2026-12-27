@@ -10356,6 +10356,14 @@ paths:
         description: 'What to look for: a name or address, or `lat,lon` to find what
           is at a point.'
         required: true
+      - in: query
+        name: suggest
+        schema:
+          type: boolean
+          default: false
+        description: 'Set for text a person typed: when it finds little or nothing,
+          a language model, if the server has one, is asked how the place is written
+          locally and that is searched instead.'
       tags:
       - Places
       security:

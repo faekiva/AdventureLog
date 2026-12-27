@@ -243,8 +243,11 @@
 		isSearching = true;
 		try {
 			const searchTerm = airportMode ? `${query} Airport` : query;
-			const response = await fetch(`/api/places/search/?q=${encodeURIComponent(searchTerm)}`);
+			const response = await fetch(
+				`/api/places/search/?suggest=true&q=${encodeURIComponent(searchTerm)}`
+			);
 			const payload = await response.json();
+			if (query !== searchQuery) return;
 			const rawResults = payload?.results || [];
 			searchProvider = payload?.provider_used || null;
 
@@ -279,8 +282,11 @@
 		isSearchingStart = true;
 		try {
 			const searchTerm = airportMode ? `${query} Airport` : query;
-			const response = await fetch(`/api/places/search/?q=${encodeURIComponent(searchTerm)}`);
+			const response = await fetch(
+				`/api/places/search/?suggest=true&q=${encodeURIComponent(searchTerm)}`
+			);
 			const payload = await response.json();
+			if (query !== startSearchQuery) return;
 			const rawResults = payload?.results || [];
 			startSearchProvider = payload?.provider_used || null;
 
@@ -314,8 +320,11 @@
 		isSearchingEnd = true;
 		try {
 			const searchTerm = airportMode ? `${query} Airport` : query;
-			const response = await fetch(`/api/places/search/?q=${encodeURIComponent(searchTerm)}`);
+			const response = await fetch(
+				`/api/places/search/?suggest=true&q=${encodeURIComponent(searchTerm)}`
+			);
 			const payload = await response.json();
+			if (query !== endSearchQuery) return;
 			const rawResults = payload?.results || [];
 			endSearchProvider = payload?.provider_used || null;
 

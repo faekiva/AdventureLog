@@ -29,6 +29,7 @@ from adventures.services.geocoding.reverse import reverse_geocode
 from adventures.services.places.details import get_place_details
 from adventures.services.places.photos import PHOTO_ERROR_MESSAGES, PhotoError, fetch_google_photo
 from adventures.services.places.search import parse_near, search_places
+from adventures.services.places.suggested_search import search_with_suggestions
 from adventures.throttling import ExternalGeocodeThrottle, ExternalWikipediaThrottle, PlacePhotoThrottle
 from adventures.utils.language import resolve_request_language
 from adventures.views.local_places import LocalPlacesMixin
@@ -66,11 +67,14 @@ class PlacesViewSet(LocalPlacesMixin, viewsets.ViewSet):
         query = params['q'].strip()
         language = resolve_request_language(request)
         near = parse_near(params.get('near'))
-        selection = (
-            search_places(query, language=language, near=near)
-            if near
-            else search_places(query, language=language)
-        )
+        if params['suggest']:
+            selection = search_with_suggestions(query, language=language, near=near)
+        else:
+            selection = (
+                search_places(query, language=language, near=near)
+                if near
+                else search_places(query, language=language)
+            )
         body = {
             'count': 0 if selection.error else len(selection.results),
             'results': [] if selection.error else selection.results,
