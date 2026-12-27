@@ -24,6 +24,10 @@ def build_cache_key(prefix: str, *parts: str) -> str:
     ]
     normalized = ':'.join(part for part in sanitized_parts if part)
     key = f'{prefix}:{normalized}' if normalized else prefix
+    if not all((part or '').isascii() for part in parts):
+        # The sanitizer drops every other script, which would give all Japanese searches one key.
+        digest = hashlib.sha256('\0'.join(part or '' for part in parts).encode()).hexdigest()
+        return f'{prefix}:{digest}'
     if len(key) > 200:
         digest = hashlib.sha256(f'{prefix}:{normalized}'.encode()).hexdigest()
         return f'{prefix}:{digest}'

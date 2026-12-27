@@ -23,6 +23,13 @@ class ExternalCacheKeyTests(SimpleTestCase):
         self.assertTrue(key.startswith('wikipedia_desc_v1:'))
         self.assertLessEqual(len(key), 200)
 
+    def test_texts_in_other_scripts_do_not_share_a_key(self):
+        first = build_cache_key('osm_search', 'のぞき坂', '20', 'en')
+        second = build_cache_key('osm_search', '櫛田神社', '20', 'en')
+        self.assertNotEqual(first, second)
+        self.assertTrue(first.isascii())
+        self.assertNotIn(' ', first)
+
 
 class ProviderCacheTests(TestCase):
     def setUp(self):
